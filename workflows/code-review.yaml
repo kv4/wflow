@@ -1,0 +1,146 @@
+# =============================================================================
+# Code Review Workflow
+# =============================================================================
+# Анализирует изменения в коде и создаёт рекомендации.
+#
+# Запуск:
+#   python runner.py workflows/code-review.yaml \
+#     -i project_path=/var/www/project \
+#     -i branch=feature/my-feature
+# =============================================================================
+
+name: "Code Review"
+description: "Анализирует изменения в коде и создаёт рекомендации по безопасности и качеству"
+
+# =============================================================================
+# Входные параметры
+# =============================================================================
+inputs:
+  project_path:
+    description: "Путь к корневой директории проекта"
+    required: true
+    example: "/var/www/drupal"
+  
+  branch:
+    description: "Имя ветки для анализа (сравнение с main)"
+    required: true
+    example: "feature/new-component"
+  
+  base_branch:
+    description: "Базовая ветка для сравнения"
+    required: false
+    default: "main"
+    example: "develop"
+
+env:
+  PROJECT_ROOT: /var/www/project
+
+timeout: 300
+approval_mode: PLAN  # Только чтение, без изменений
+
+steps:
+  # ---------------------------------------------------------------------------
+  # Шаг 1: Анализ изменений
+  # ---------------------------------------------------------------------------
+  - name: analyze_changes
+    description: "Анализирует git diff"
+    
+    prompt: |
+      Проанализируй изменения в проекте ${{ inputs.project_path }}.
+      
+      Ветка: ${{ inputs.branch }}
+      
+      1. Получи список изменённых файлов:
+         cd ${{ inputs.project_path }} && git diff --name-only main...${{ inputs.branch }}
+      
+      2. Получи diff для анализа:
+         cd ${{ inputs.project_path }} && git diff main...${{ inputs.branch }}
+      
+      3. Определи:
+         - Тип изменений (feature, fix, refactor, etc.)
+         - Затронутые модули/компоненты
+         - Потенциальные проблемы
+
+  # ---------------------------------------------------------------------------
+  # Шаг 2: Security Analysis
+  # ---------------------------------------------------------------------------
+  - name: security_check
+    description: "Проверяет безопасность кода"
+    
+    prompt: |
+      Проверь код на уязвимости безопасности:
+      
+      Изменения:
+      ${{ steps.analyze_changes }}
+      
+      Ищи:
+      1. SQL injection (неэкранированные запросы)
+      2. XSS (неэкранированный вывод)
+      3. CSRF (отсутствие токенов)
+      4. Hardcoded credentials
+      5. Path traversal
+      6. Insecure deserialization
+      7. Открытые redirect-ы
+      
+      Для каждой найденной проблемы укажи:
+      - Файл и строка
+      - Уровень критичности (Critical/High/Medium/Low)
+      - Рекомендация по исправлению
+    
+    depends_on:
+      - analyze_changes
+
+  # ---------------------------------------------------------------------------
+  # Шаг 3: Code Quality
+  # ---------------------------------------------------------------------------
+  - name: quality_check
+    description: "Проверяет качество кода"
+    
+    prompt: |
+      Проверь качество кода:
+      
+      Изменения:
+      ${{ steps.analyze_changes }}
+      
+      Анализируй:
+      1. Соответствие PSR-12 / coding standards
+      2. Дублирование кода
+      3. Сложность методов (cyclomatic complexity)
+      4. Именование переменных/методов
+      5. Документация (PHPDoc, comments)
+      6. Type hints
+      7. Error handling
+      
+      Выдай рекомендации по улучшению.
+    
+    depends_on:
+      - analyze_changes
+
+  # ---------------------------------------------------------------------------
+  # Шаг 4: Отчёт
+  # ---------------------------------------------------------------------------
+  - name: report
+    description: "Формирует итоговый отчёт"
+    
+    prompt: |
+      Сформируй итоговый отчёт code review.
+      
+      ## Security Issues
+      ${{ steps.security_check }}
+      
+      ## Code Quality Issues
+      ${{ steps.quality_check }}
+      
+      ## Summary
+      - Количество issues по категориям
+      - Общая оценка (Approve / Request Changes / Comment)
+      - Рекомендации по приоритету исправлений
+      
+      ## Checklist для автора
+      - [ ] Исправить критические security issues
+      - [ ] Добавить недостающие тесты
+      - [ ] Обновить документацию
+    
+    depends_on:
+      - security_check
+      - quality_check

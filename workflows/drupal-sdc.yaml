@@ -1,0 +1,333 @@
+# =============================================================================
+# Drupal SDC Component Workflow
+# =============================================================================
+# Создаёт SDC (Single Directory Components) для Drupal по регламентированному
+# процессу с гарантированной последовательностью шагов.
+#
+# Запуск:
+#   python runner.py workflows/drupal-sdc.yaml \
+#     -i component_name=hero_banner \
+#     -i requirements="Баннер с заголовком, CTA кнопкой и фоновым изображением" \
+#     -i module=my_custom
+# =============================================================================
+
+name: "Drupal SDC Component Builder"
+description: "Создаёт SDC компоненты Drupal по регламентированному процессу"
+
+# =============================================================================
+# Входные параметры
+# =============================================================================
+inputs:
+  component_name:
+    description: "Имя компонента в snake_case"
+    required: true
+    example: "hero_banner"
+  
+  requirements:
+    description: "Описание требований к компоненту"
+    required: true
+    example: "Баннер с заголовком, CTA кнопкой и фоновым изображением"
+  
+  module:
+    description: "Машинное имя модуля Drupal"
+    required: false
+    default: "custom"
+    example: "my_module"
+
+env:
+  PROJECT_ROOT: /var/www/drupal
+  DRUPAL_VERSION: "10"
+
+timeout: 900
+approval_mode: YOLO
+
+steps:
+  # ---------------------------------------------------------------------------
+  # Шаг 1: Анализ требований
+  # ---------------------------------------------------------------------------
+  - name: analyze
+    description: "Анализирует требования и планирует структуру компонента"
+    
+    prompt: |
+      Ты Drupal разработчик. Проанализируй требования к SDC компоненту.
+      
+      Компонент: ${{ inputs.component_name }}
+      Требования: ${{ inputs.requirements }}
+      Модуль: ${{ inputs.module }}
+      Drupal: ${{ env.DRUPAL_VERSION }}
+      
+      Определи:
+      1. Props (название, тип, обязательность, default)
+      2. Slots (название, описание)
+      3. Variants (варианты отображения)
+      4. Зависимости (библиотеки, другие компоненты)
+      5. Accessibility требования
+      
+      Верни результат в JSON формате:
+      ```json
+      {
+        "props": [...],
+        "slots": [...],
+        "variants": [...],
+        "dependencies": [...],
+        "a11y": [...]
+      }
+      ```
+    
+    output_format: json
+
+  # ---------------------------------------------------------------------------
+  # Шаг 2: Создание структуры файлов
+  # ---------------------------------------------------------------------------
+  - name: scaffold
+    description: "Создаёт файловую структуру компонента"
+    
+    prompt: |
+      Создай структуру SDC компонента в директории:
+      ${{ env.PROJECT_ROOT }}/modules/custom/${{ inputs.module }}/components/${{ inputs.component_name }}/
+      
+      Анализ компонента:
+      ${{ steps.analyze }}
+      
+      Создай файлы:
+      1. ${{ inputs.component_name }}.component.yml - метаданные компонента
+      2. ${{ inputs.component_name }}.twig - шаблон
+      3. ${{ inputs.component_name }}.css - стили
+      4. ${{ inputs.component_name }}.js - JavaScript (если нужен)
+      
+      Для component.yml используй формат Drupal SDC:
+      - $schema, name, status, group, description
+      - props с JSON Schema
+      - slots если есть
+      
+      Для twig используй BEM методологию именования классов.
+      
+      Для CSS используй:
+      - CSS Custom Properties для переменных
+      - BEM: block__element--modifier
+      - Mobile-first подход
+    
+    context:
+      - analyze
+    
+    depends_on:
+      - analyze
+
+  # ---------------------------------------------------------------------------
+  # Шаг 3: Реализация шаблона
+  # ---------------------------------------------------------------------------
+  - name: implement_template
+    description: "Реализует Twig шаблон"
+    
+    prompt: |
+      Реализуй Twig шаблон для компонента ${{ inputs.component_name }}.
+      
+      Анализ:
+      ${{ steps.analyze }}
+      
+      Требования к шаблону:
+      1. Используй все определенные props
+      2. Реализуй slots в нужных местах
+      3. Добавь атрибуты для accessibility (aria-*, role)
+      4. Используй BEM классы
+      5. Добавь data-атрибуты для JavaScript если нужен
+      6. Обработай пустые значения через {% if %}
+      7. Используй {{ attributes.addClass() }} для внешних атрибутов
+      
+      Пример структуры:
+      ```twig
+      {% set classes = [
+        '${{ inputs.component_name }}',
+        variant ? '${{ inputs.component_name }}--' ~ variant,
+      ] %}
+      
+      <div{{ attributes.addClass(classes) }}>
+        {% if title %}
+          <h2 class="${{ inputs.component_name }}__title">{{ title }}</h2>
+        {% endif %}
+        
+        {{ content }}
+      </div>
+      ```
+    
+    depends_on:
+      - analyze
+      - scaffold
+
+  # ---------------------------------------------------------------------------
+  # Шаг 4: Реализация стилей
+  # ---------------------------------------------------------------------------
+  - name: implement_styles
+    description: "Реализует CSS стили"
+    
+    prompt: |
+      Реализуй CSS стили для компонента ${{ inputs.component_name }}.
+      
+      Анализ:
+      ${{ steps.analyze }}
+      
+      Требования к стилям:
+      1. Используй CSS Custom Properties для кастомизации
+      2. Mobile-first подход
+      3. BEM методология
+      4. Поддержка тем (light/dark через prefers-color-scheme)
+      5. Плавные переходы (transition) где уместно
+      6. Focus-visible состояния для accessibility
+      7. CSS Grid или Flexbox для лейаута
+      
+      Пример:
+      ```css
+      .${{ inputs.component_name }} {
+        --${{ inputs.component_name }}-bg: var(--color-bg, #fff);
+        --${{ inputs.component_name }}-text: var(--color-text, #333);
+        
+        background: var(--${{ inputs.component_name }}-bg);
+        color: var(--${{ inputs.component_name }}-text);
+      }
+      
+      .${{ inputs.component_name }}__title {
+        font-size: clamp(1.5rem, 3vw, 2.5rem);
+      }
+      
+      @media (prefers-color-scheme: dark) {
+        .${{ inputs.component_name }} {
+          --${{ inputs.component_name }}-bg: #1a1a1a;
+          --${{ inputs.component_name }}-text: #eee;
+        }
+      }
+      ```
+    
+    depends_on:
+      - analyze
+      - scaffold
+
+  # ---------------------------------------------------------------------------
+  # Шаг 5: Создание тестов
+  # ---------------------------------------------------------------------------
+  - name: create_tests
+    description: "Создаёт PHPUnit тесты для компонента"
+    
+    prompt: |
+      Создай PHPUnit тесты для SDC компонента ${{ inputs.component_name }}.
+      
+      Анализ:
+      ${{ steps.analyze }}
+      
+      Файл теста:
+      ${{ env.PROJECT_ROOT }}/modules/custom/${{ inputs.module }}/tests/src/Kernel/Components/${{ inputs.component_name }}Test.php
+      
+      Покрой тестами:
+      1. Рендеринг компонента с минимальными props
+      2. Рендеринг со всеми props
+      3. Каждый variant если есть
+      4. Каждый slot
+      5. Обработка пустых значений
+      6. Валидация props (type, required)
+      7. Accessibility атрибуты
+      
+      Используй:
+      - \Drupal\KernelTests\KernelTestBase
+      - \Drupal\Core\Render\Element
+      - $this->render() для рендеринга
+      
+      Пример:
+      ```php
+      <?php
+      
+      namespace Drupal\Tests\${{ inputs.module }}\Kernel\Components;
+      
+      use Drupal\KernelTests\KernelTestBase;
+      
+      class ${{ inputs.component_name }}Test extends KernelTestBase {
+        protected static $modules = ['system', '${{ inputs.module }}'];
+        
+        public function testRender(): void {
+          $build = [
+            '#type' => 'component',
+            '#component' => '${{ inputs.module }}:${{ inputs.component_name }}',
+            '#props' => [
+              'title' => 'Test Title',
+            ],
+          ];
+          
+          $this->render($build);
+          $this->assertRaw('Test Title');
+        }
+      }
+      ```
+    
+    depends_on:
+      - implement_template
+      - implement_styles
+
+  # ---------------------------------------------------------------------------
+  # Шаг 6: Валидация компонента
+  # ---------------------------------------------------------------------------
+  - name: validate
+    description: "Валидирует компонент через Drush"
+    
+    prompt: |
+      Проверь компонент ${{ inputs.component_name }}:
+      
+      1. Запусти валидацию SDC:
+         cd ${{ env.PROJECT_ROOT }} && drush sdc:validate ${{ inputs.component_name }}
+      
+      2. Проверь синтаксис Twig:
+         Если есть twig-lint, запусти его
+      
+      3. Проверь CSS на ошибки
+      
+      Если найдены ошибки:
+      - Выведи список ошибок
+      - Исправь их
+      - Повтори проверку
+    
+    on_failure:
+      retry: 2
+      notify: true
+    
+    depends_on:
+      - create_tests
+
+  # ---------------------------------------------------------------------------
+  # Шаг 7: Итоговый отчёт
+  # ---------------------------------------------------------------------------
+  - name: summary
+    description: "Формирует итоговый отчёт"
+    
+    prompt: |
+      Создай итоговый отчёт о созданном SDC компоненте.
+      
+      Компонент: ${{ inputs.component_name }}
+      Модуль: ${{ inputs.module }}
+      
+      Включи в отчёт:
+      
+      ## Созданные файлы
+      - Список всех созданных файлов с путями
+      
+      ## Props
+      - Таблица props с типами и описаниями
+      
+      ## Slots
+      - Доступные слоты
+      
+      ## Variants
+      - Варианты отображения
+      
+      ## Использование
+      Примеры кода:
+      1. Рендер массив в PHP
+      2. Использование в Twig
+      3. Кастомизация через CSS variables
+      
+      ## Что нужно сделать вручную
+      - Библиотеки для добавления в libraries.yml
+      - Настройки темы
+      - Интеграция с другими компонентами
+      
+      ## Тесты
+      - Команда для запуска тестов
+    
+    depends_on:
+      - validate
