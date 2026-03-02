@@ -26,10 +26,17 @@ from pathlib import Path
 
 # Определяем директорию runner
 _RUNNER_DIR = Path(__file__).parent.resolve()
-_VENV_DIR = _RUNNER_DIR / "venv"
+
+# Ищем venv (пробуем оба варианта: .venv и venv)
+_VENV_DIR = None
+for venv_name in (".venv", "venv"):
+    candidate = _RUNNER_DIR / venv_name
+    if candidate.exists():
+        _VENV_DIR = candidate
+        break
 
 # Если запущен не из venv, и venv существует — перезапускаем из venv
-if _VENV_DIR.exists() and not sys.prefix.startswith(str(_VENV_DIR)):
+if _VENV_DIR and not sys.prefix.startswith(str(_VENV_DIR)):
     _VENV_PYTHON = _VENV_DIR / "bin" / "python3"
     if _VENV_PYTHON.exists():
         import subprocess
