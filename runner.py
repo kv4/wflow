@@ -56,7 +56,11 @@ except ImportError:
     DOTENV_AVAILABLE = False
 
 try:
-    from iflow_sdk import IFlowClient, IFlowOptions, AssistantMessage, TaskFinishMessage, ApprovalMode
+    from iflow_sdk import IFlowClient, IFlowOptions, ApprovalMode, ErrorMessage
+    from iflow_sdk.types import (
+        AssistantMessage, TaskFinishMessage,
+        ToolCallMessage, ToolResultMessage, PlanMessage
+    )
 except ImportError:
     print("Error: iflow-cli-sdk not installed")
     print("Install: pip install iflow-cli-sdk")
@@ -140,8 +144,9 @@ Configuration:
 class WorkflowRunner:
     """Исполнитель workflow с гарантированным порядком шагов."""
 
-    def __init__(self, workflow_path: str, verbose: bool = False):
+    def __init__(self, workflow_path: str, verbose: bool = False, debug: bool = False):
         self.verbose = verbose
+        self.debug = debug
         
         # Разрешаем путь к workflow
         self.workflow_path = self._resolve_workflow_path(workflow_path)
@@ -327,10 +332,67 @@ class WorkflowRunner:
         await client.send_message(prompt)
         
         result = ""
+        current_agent = None
+        
         async for msg in client.receive_messages():
+            # === Assistant Message (text + thinking) ===
             if isinstance(msg, AssistantMessage):
-                result += msg.chunk.text
-                print(msg.chunk.text, end="", flush=True)
+                # Показываем мысли (thinking mode)
+                if msg.chunk.thought and self.debug:
+                    print(f"\n\033[90m💭 [THINKING]\033[0m")
+                    for line in msg.chunk.thought.split('\n'):
+                        print(f"\033[90m  {line}\033[0m")
+                
+                # Показываем текст ответа
+                if msg.chunk.text:
+                    result += msg.chunk.text
+                    print(msg.chunk.text, end="", flush=True)
+                
+                # Показываем субагента
+                if msg.agent_info and self.debug:
+                    agent_id = msg.agent_info.agent_id
+                    if current_agent != agent_id:
+                        current_agent = agent_id
+                        print(f"\n\033[36m🤖 [SUBAGENT: {agent_id}]\033[0m")
+            
+            # === Tool Call ===
+            elif isinstance(msg, ToolCallMessage):
+                if self.debug:
+                    agent_str = ""
+                    if msg.agent_info:
+                        agent_str = f" (by {msg.agent_info.agent_id})"
+                    print(f"\n\033[33m🔧 [TOOL] {msg.tool_name}\033[0m{agent_str}")
+                    if msg.args:
+                        args_str = json.dumps(msg.args, ensure_ascii=False, indent=2)
+                        for line in args_str.split('\n')[:10]:  # Limit args display
+                            print(f"\033[33m  {line}\033[0m")
+            
+            # === Tool Result ===
+            elif isinstance(msg, ToolResultMessage):
+                if self.debug:
+                    status = "✓" if msg.status.value == "completed" else "✗"
+                    status_color = "32" if msg.status.value == "completed" else "31"
+                    print(f"\n\033[{status_color}m📦 [RESULT] {status} {msg.tool_name}\033[0m")
+                    if msg.content and msg.content.markdown:
+                        lines = msg.content.markdown.split('\n')[:5]  # Limit result display
+                        for line in lines:
+                            print(f"\033[32m  {line[:100]}\033[0m")
+            
+            # === Plan Update ===
+            elif isinstance(msg, PlanMessage):
+                if self.debug:
+                    print(f"\n\033[35m📋 [PLAN]\033[0m")
+                    status_icons = {"pending": "⏳", "in_progress": "▶", "completed": "✓"}
+                    for entry in msg.entries[:10]:  # Limit entries display
+                        icon = status_icons.get(entry.status, "•")
+                        priority_str = f"[{entry.priority}]" if entry.priority else ""
+                        print(f"\033[35m  {icon} {priority_str} {entry.content[:60]}\033[0m")
+            
+            # === Error ===
+            elif isinstance(msg, ErrorMessage):
+                print(f"\n\033[31m❌ [ERROR] {msg}\033[0m")
+            
+            # === Task Finished ===
             elif isinstance(msg, TaskFinishMessage):
                 break
         
@@ -661,6 +723,12 @@ Examples:
     )
     
     parser.add_argument(
+        "-d", "--debug",
+        action="store_true",
+        help="Show agent process: thinking, tool calls, subagents, planning"
+    )
+    
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Parse and validate workflow without executing"
@@ -707,7 +775,7 @@ Examples:
             return 1
     else:
         try:
-            runner = WorkflowRunner(args.workflow, verbose=args.verbose)
+            runner = WorkflowRunner(args.workflow, verbose=args.verbose, debug=args.debug)
             workflow_path = runner.workflow_path
         except Exception as e:
             print(f"Error loading workflow: {e}")
@@ -715,7 +783,7 @@ Examples:
     
     # Загружаем workflow
     try:
-        runner = WorkflowRunner(str(workflow_path), verbose=args.verbose)
+        runner = WorkflowRunner(str(workflow_path), verbose=args.verbose, debug=args.debug)
     except Exception as e:
         print(f"Error loading workflow: {e}")
         return 1
