@@ -492,8 +492,8 @@ class WorkflowRunner:
                 
                 console.print("\n[bold]Options:[/]")
                 for i, opt in enumerate(msg.options, 1):
-                    desc = f" — [dim]{opt.description}[/]" if opt.description else ""
-                    console.print(f"  [cyan][{i}][/][bold]{opt.label}[/]{desc}")
+                    kind_display = f" [dim]({opt.kind})[/]" if opt.kind else ""
+                    console.print(f"  [cyan][{i}][/][bold]{opt.name}[/]{kind_display}")
                 
                 # Запрашиваем выбор пользователя
                 while True:
@@ -504,9 +504,9 @@ class WorkflowRunner:
                             if 0 <= idx < len(msg.options):
                                 selected = msg.options[idx]
                                 await client.respond_to_tool_confirmation(
-                                    msg.request_id, selected.id
+                                    msg.request_id, selected.option_id
                                 )
-                                console.print(f"[green]✓ Selected: {selected.label}[/]")
+                                console.print(f"[green]✓ Selected: {selected.name}[/]")
                                 break
                         console.print(f"[yellow]Please enter a number from 1 to {len(msg.options)}[/]")
                     except KeyboardInterrupt:
