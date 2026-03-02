@@ -402,7 +402,6 @@ class WorkflowRunner:
         
         result = ""
         current_agent = None
-        last_text_ended_with_newline = True  # Начинаем с новой строки
         
         async for msg in client.receive_messages():
             # === Assistant Message (text + thinking) ===
@@ -418,15 +417,10 @@ class WorkflowRunner:
                     text = msg.chunk.text
                     result += text
                     
-                    # Если предыдущий текст не закончился переносом, добавим
-                    if not last_text_ended_with_newline:
-                        console.print()
-                    
-                    # Выводим текст как Markdown
-                    console.print(Markdown(text))
-                    
-                    # Проверяем, заканчивается ли текст переносом
-                    last_text_ended_with_newline = text.endswith('\n')
+                    # Выводим текст как Markdown (убираем лишние переносы в конце)
+                    text_clean = text.rstrip('\n')
+                    if text_clean:
+                        console.print(Markdown(text_clean))
                 
                 # Показываем субагента
                 if msg.agent_info and self.debug:
@@ -437,7 +431,6 @@ class WorkflowRunner:
             
             # === Tool Call ===
             elif isinstance(msg, ToolCallMessage):
-                console.print()
                 if self.debug:
                     agent_str = ""
                     if msg.agent_info:
@@ -450,7 +443,6 @@ class WorkflowRunner:
             
             # === Tool Result ===
             elif isinstance(msg, ToolResultMessage):
-                console.print()
                 if self.debug:
                     status = "✓" if msg.status.value == "completed" else "✗"
                     status_style = "green" if msg.status.value == "completed" else "red"
@@ -462,7 +454,6 @@ class WorkflowRunner:
             
             # === Plan Update ===
             elif isinstance(msg, PlanMessage):
-                console.print()
                 if self.debug:
                     console.print("[magenta]📋 [PLAN][/]")
                     status_icons = {"pending": "⏳", "in_progress": "▶", "completed": "✓"}
@@ -473,12 +464,10 @@ class WorkflowRunner:
             
             # === Error ===
             elif isinstance(msg, ErrorMessage):
-                console.print()
                 console.print(f"[red]❌ [ERROR] {msg}[/]")
             
             # === Permission Request (Tool Confirmation) ===
             elif isinstance(msg, ToolConfirmationRequestMessage):
-                console.print()
                 console.print(Panel(
                     f"[bold]Kind:[/] {msg.tool_call.kind}\n[bold]Title:[/] {msg.tool_call.title}",
                     title="[yellow]🔐 PERMISSION REQUEST[/]",
@@ -516,7 +505,6 @@ class WorkflowRunner:
             
             # === User Questions (from agent) ===
             elif isinstance(msg, UserQuestionsMessage):
-                console.print()
                 console.print(Panel(
                     "[bold]Agent is asking questions:[/]",
                     title="[cyan]❓ AGENT QUESTIONS[/]",
