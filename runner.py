@@ -54,6 +54,13 @@ from datetime import datetime
 from typing import Any
 
 import yaml
+from rich.console import Console
+from rich.markdown import Markdown
+from rich.panel import Panel
+from rich.table import Table
+
+# Rich console для красивого вывода
+console = Console()
 
 # Загружаем .env файлы
 try:
@@ -313,14 +320,19 @@ class WorkflowRunner:
 
     def _print_step_header(self, step_name: str, step_num: int, total: int):
         """Выводит заголовок шага."""
-        print("\n" + "=" * 60)
-        print(f"STEP [{step_num}/{total}]: {step_name}")
-        print("=" * 60)
+        console.print()
+        console.print(Panel(
+            f"[bold blue]STEP [{step_num}/{total}]: {step_name}[/]",
+            border_style="blue",
+            padding=(0, 2)
+        ))
 
     def _print_step_footer(self, step_name: str, success: bool, duration: float):
         """Выводит итог шага."""
-        status = "✓ SUCCESS" if success else "✗ FAILED"
-        print(f"\n{status} [{step_name}] ({duration:.1f}s)")
+        if success:
+            console.print(f"[green]✓ SUCCESS[/] [{step_name}] ({duration:.1f}s)")
+        else:
+            console.print(f"[red]✗ FAILED[/] [{step_name}] ({duration:.1f}s)")
 
     async def _execute_step(self, client: IFlowClient, step: dict, step_num: int, total: int) -> str:
         """Выполняет один шаг workflow."""
@@ -397,9 +409,9 @@ class WorkflowRunner:
             if isinstance(msg, AssistantMessage):
                 # Показываем мысли (thinking mode)
                 if msg.chunk.thought and self.debug:
-                    print(f"\n\033[90m💭 [THINKING]\033[0m")
+                    console.print("[dim]💭 [THINKING][/]")
                     for line in msg.chunk.thought.split('\n'):
-                        print(f"\033[90m  {line}\033[0m")
+                        console.print(f"[dim]  {line}[/]")
                 
                 # Показываем текст ответа
                 if msg.chunk.text:
@@ -408,88 +420,85 @@ class WorkflowRunner:
                     
                     # Если предыдущий текст не закончился переносом, добавим
                     if not last_text_ended_with_newline:
-                        print()  # Перенос строки
+                        console.print()
                     
-                    # Выводим текст
-                    print(text, end="", flush=True)
+                    # Выводим текст как Markdown
+                    console.print(Markdown(text))
                     
                     # Проверяем, заканчивается ли текст переносом
                     last_text_ended_with_newline = text.endswith('\n')
-                    
-                    # Показываем мигающий курсор в конце
-                    # \033[5m - мигание, \033[0m - сброс
-                    print("\033[5m▏\033[0m", end="", flush=True)
                 
                 # Показываем субагента
                 if msg.agent_info and self.debug:
                     agent_id = msg.agent_info.agent_id
                     if current_agent != agent_id:
                         current_agent = agent_id
-                        print(f"\n\033[36m🤖 [SUBAGENT: {agent_id}]\033[0m")
+                        console.print(f"[cyan]🤖 [SUBAGENT: {agent_id}][/]")
             
             # === Tool Call ===
             elif isinstance(msg, ToolCallMessage):
-                print()  # Перенос строки
+                console.print()
                 if self.debug:
                     agent_str = ""
                     if msg.agent_info:
                         agent_str = f" (by {msg.agent_info.agent_id})"
-                    print(f"\033[33m🔧 [TOOL] {msg.tool_name}\033[0m{agent_str}")
+                    console.print(f"[yellow]🔧 [TOOL] {msg.tool_name}[/]{agent_str}")
                     if msg.args:
                         args_str = json.dumps(msg.args, ensure_ascii=False, indent=2)
                         for line in args_str.split('\n')[:10]:  # Limit args display
-                            print(f"\033[33m  {line}\033[0m")
+                            console.print(f"[yellow]  {line}[/]")
             
             # === Tool Result ===
             elif isinstance(msg, ToolResultMessage):
-                print()  # Перенос строки
+                console.print()
                 if self.debug:
                     status = "✓" if msg.status.value == "completed" else "✗"
-                    status_color = "32" if msg.status.value == "completed" else "31"
-                    print(f"\033[{status_color}m📦 [RESULT] {status} {msg.tool_name}\033[0m")
+                    status_style = "green" if msg.status.value == "completed" else "red"
+                    console.print(f"[{status_style}]📦 [RESULT] {status} {msg.tool_name}[/]")
                     if msg.content and msg.content.markdown:
                         lines = msg.content.markdown.split('\n')[:5]  # Limit result display
                         for line in lines:
-                            print(f"\033[32m  {line[:100]}\033[0m")
+                            console.print(f"[green]  {line[:100]}[/]")
             
             # === Plan Update ===
             elif isinstance(msg, PlanMessage):
-                print()  # Перенос строки
+                console.print()
                 if self.debug:
-                    print(f"\033[35m📋 [PLAN]\033[0m")
+                    console.print("[magenta]📋 [PLAN][/]")
                     status_icons = {"pending": "⏳", "in_progress": "▶", "completed": "✓"}
                     for entry in msg.entries[:10]:  # Limit entries display
                         icon = status_icons.get(entry.status, "•")
                         priority_str = f"[{entry.priority}]" if entry.priority else ""
-                        print(f"\033[35m  {icon} {priority_str} {entry.content[:60]}\033[0m")
+                        console.print(f"[magenta]  {icon} {priority_str} {entry.content[:60]}[/]")
             
             # === Error ===
             elif isinstance(msg, ErrorMessage):
-                print()  # Перенос строки
-                print(f"\033[31m❌ [ERROR] {msg}\033[0m")
+                console.print()
+                console.print(f"[red]❌ [ERROR] {msg}[/]")
             
             # === Permission Request (Tool Confirmation) ===
             elif isinstance(msg, ToolConfirmationRequestMessage):
-                print()  # Перенос строки
-                print(f"\033[33m🔐 [PERMISSION REQUEST]\033[0m")
-                print(f"\n  Kind: {msg.tool_call.kind}")
-                print(f"  Title: {msg.tool_call.title}")
+                console.print()
+                console.print(Panel(
+                    f"[bold]Kind:[/] {msg.tool_call.kind}\n[bold]Title:[/] {msg.tool_call.title}",
+                    title="[yellow]🔐 PERMISSION REQUEST[/]",
+                    border_style="yellow"
+                ))
                 if msg.tool_call.locations:
                     for loc in msg.tool_call.locations[:3]:
-                        print(f"  Location: {loc.path}")
+                        console.print(f"  [dim]Location:[/] {loc.path}")
                         if loc.line_start:
-                            print(f"    Lines: {loc.line_start}-{loc.line_end or loc.line_start}")
+                            console.print(f"    [dim]Lines:[/] {loc.line_start}-{loc.line_end or loc.line_start}")
                 
-                print("\n  Options:")
+                console.print("\n[bold]Options:[/]")
                 for i, opt in enumerate(msg.options, 1):
-                    print(f"    [{i}] {opt.label}")
-                    if opt.description:
-                        print(f"        {opt.description}")
+                    desc = f" — [dim]{opt.description}[/]" if opt.description else ""
+                    console.print(f"  [cyan][{i}][/][bold]{opt.label}[/]{desc}")
                 
                 # Запрашиваем выбор пользователя
                 while True:
                     try:
-                        choice = input("\n  Select option (number): ").strip()
+                        choice = console.input("\n  [bold]Select option (number):[/] ").strip()
                         if choice.isdigit():
                             idx = int(choice) - 1
                             if 0 <= idx < len(msg.options):
@@ -497,18 +506,22 @@ class WorkflowRunner:
                                 await client.respond_to_tool_confirmation(
                                     msg.request_id, selected.id
                                 )
-                                print(f"\n\033[32m✓ Selected: {selected.label}\033[0m")
+                                console.print(f"[green]✓ Selected: {selected.label}[/]")
                                 break
-                        print(f"  Please enter a number from 1 to {len(msg.options)}")
+                        console.print(f"[yellow]Please enter a number from 1 to {len(msg.options)}[/]")
                     except KeyboardInterrupt:
                         await client.cancel_tool_confirmation(msg.request_id)
-                        print("\n\033[33m✗ Cancelled by user\033[0m")
+                        console.print("[yellow]✗ Cancelled by user[/]")
                         raise RuntimeError("Permission request cancelled by user")
             
             # === User Questions (from agent) ===
             elif isinstance(msg, UserQuestionsMessage):
-                print()  # Перенос строки
-                print(f"\033[36m❓ [AGENT QUESTIONS]\033[0m")
+                console.print()
+                console.print(Panel(
+                    "[bold]Agent is asking questions:[/]",
+                    title="[cyan]❓ AGENT QUESTIONS[/]",
+                    border_style="cyan"
+                ))
                 
                 answers = []
                 for i, q in enumerate(msg.questions, 1):
@@ -517,24 +530,24 @@ class WorkflowRunner:
                     options = q.get("options", [])
                     multi_select = q.get("multiSelect", False)
                     
-                    print(f"\n  \033[36m[{header}]\033[0m {question}")
+                    console.print(f"\n[cyan bold][{header}][/][bold] {question}[/]")
                     
                     if options:
-                        print("  Options:")
+                        console.print("[bold]Options:[/]")
                         for j, opt in enumerate(options, 1):
                             label = opt.get("label", str(opt))
                             desc = opt.get("description", "")
                             if desc:
-                                print(f"    [{j}] {label} — {desc}")
+                                console.print(f"  [cyan][{j}][/][bold]{label}[/] — [dim]{desc}[/]")
                             else:
-                                print(f"    [{j}] {label}")
+                                console.print(f"  [cyan][{j}][/][bold]{label}[/]")
                         
                         if multi_select:
-                            print("  (You can select multiple, comma-separated: 1,2,3)")
+                            console.print("[dim](You can select multiple, comma-separated: 1,2,3)[/]")
                         
                         while True:
                             try:
-                                choice = input("  > ").strip()
+                                choice = console.input("  [bold]>[/] ").strip()
                                 
                                 if multi_select:
                                     # Парсим множественный выбор
@@ -557,13 +570,13 @@ class WorkflowRunner:
                                             })
                                             break
                                 
-                                print(f"  Please enter a valid option")
+                                console.print("[yellow]Please enter a valid option[/]")
                             except KeyboardInterrupt:
                                 raise RuntimeError("Questions cancelled by user")
                     else:
                         # Свободный ввод
                         try:
-                            answer = input("  > ").strip()
+                            answer = console.input("  [bold]>[/] ").strip()
                             answers.append({
                                 "question": i - 1,
                                 "answer": answer
@@ -573,11 +586,11 @@ class WorkflowRunner:
                 
                 # Отправляем ответы
                 await client._protocol.respond_to_user_questions(msg.request_id, answers)
-                print(f"\n\033[32m✓ Answers sent\033[0m")
+                console.print("[green]✓ Answers sent[/]")
             
             # === Task Finished ===
             elif isinstance(msg, TaskFinishMessage):
-                print()  # Перенос строки
+                console.print()
                 break
         
         # Восстанавливаем глобальный approval_mode после шага
@@ -613,16 +626,18 @@ class WorkflowRunner:
             **inputs
         }
         
-        print(f"\n{'='*60}")
-        print(f"WORKFLOW: {self.workflow.get('name', self.workflow_path.stem)}")
-        print(f"{'='*60}")
+        console.print()
+        console.print(Panel(
+            f"[bold blue]{self.workflow.get('name', self.workflow_path.stem)}[/]",
+            border_style="blue"
+        ))
         
         if self.verbose:
-            print(Config.info())
+            console.print(Config.info())
         
-        print(f"\nInputs:")
+        console.print("\n[bold]Inputs:[/]")
         for key, value in inputs.items():
-            print(f"  {key}: {value}")
+            console.print(f"  [cyan]{key}:[/] {value}")
         
         # Default approval_mode - DEFAULT (безопаснее чем YOLO)
         approval_mode_str = self.workflow.get("approval_mode", "DEFAULT").upper()
@@ -677,15 +692,20 @@ class WorkflowRunner:
                             raise RuntimeError(f"Step '{step_name}' failed: {e}")
         
         except Exception as e:
-            print(f"\n\n{'='*60}")
-            print(f"WORKFLOW FAILED: {e}")
-            print(f"{'='*60}")
+            console.print()
+            console.print(Panel(
+                f"[red bold]{e}[/]",
+                title="[red bold]WORKFLOW FAILED[/]",
+                border_style="red"
+            ))
             raise
         
-        print(f"\n\n{'='*60}")
-        print("WORKFLOW COMPLETED SUCCESSFULLY")
-        print(f"{'='*60}")
-        print(f"\nExecuted {total_steps} steps")
+        console.print()
+        console.print(Panel(
+            f"[green bold]Executed {total_steps} steps[/]",
+            title="[green bold]WORKFLOW COMPLETED SUCCESSFULLY[/]",
+            border_style="green"
+        ))
         
         return self.state
 
@@ -714,13 +734,12 @@ def select_workflow_interactive() -> Path | None:
     workflows = list_available_workflows()
     
     if not workflows:
-        print("No workflows found.")
-        print(f"\nCreate workflow files in: {Config.WORKFLOWS_DIR}")
+        console.print("[yellow]No workflows found.[/]")
+        console.print(f"\nCreate workflow files in: [cyan]{Config.WORKFLOWS_DIR}[/]")
         return None
     
-    print("\n" + "=" * 60)
-    print("Available Workflows")
-    print("=" * 60)
+    console.print()
+    console.print(Panel("[bold]Available Workflows[/]", border_style="blue"))
     
     for i, wf_path in enumerate(workflows, 1):
         # Читаем название из файла
@@ -730,22 +749,23 @@ def select_workflow_interactive() -> Path | None:
             name = wf_data.get("name", wf_path.stem)
             desc = wf_data.get("description", "")
             if desc:
-                print(f"\n  [{i}] {wf_path.stem}")
-                print(f"      {name}")
-                print(f"      {desc[:60]}{'...' if len(desc) > 60 else ''}")
+                desc_display = desc[:60] + "..." if len(desc) > 60 else desc
+                console.print(f"\n  [cyan][{i}][/][bold]{wf_path.stem}[/]")
+                console.print(f"      [dim]{name}[/]")
+                console.print(f"      [dim]{desc_display}[/]")
             else:
-                print(f"\n  [{i}] {wf_path.stem} — {name}")
+                console.print(f"\n  [cyan][{i}][/][bold]{wf_path.stem}[/] — [dim]{name}[/]")
         except Exception:
-            print(f"\n  [{i}] {wf_path.stem}")
+            console.print(f"\n  [cyan][{i}][/][bold]{wf_path.stem}[/]")
     
-    print()
+    console.print()
     
     while True:
         try:
-            choice = input("Select workflow (number or name): ").strip()
+            choice = console.input("[bold]Select workflow (number or name):[/] ").strip()
             
             if not choice:
-                print("Cancelled.")
+                console.print("[yellow]Cancelled.[/]")
                 return None
             
             # Проверяем по номеру
@@ -753,7 +773,7 @@ def select_workflow_interactive() -> Path | None:
                 idx = int(choice) - 1
                 if 0 <= idx < len(workflows):
                     return workflows[idx]
-                print(f"Invalid number. Choose 1-{len(workflows)}")
+                console.print(f"[yellow]Invalid number. Choose 1-{len(workflows)}[/]")
                 continue
             
             # Проверяем по имени
@@ -761,10 +781,10 @@ def select_workflow_interactive() -> Path | None:
                 if wf_path.stem.lower() == choice.lower():
                     return wf_path
             
-            print(f"Workflow '{choice}' not found")
+            console.print(f"[yellow]Workflow '{choice}' not found[/]")
             
         except KeyboardInterrupt:
-            print("\nCancelled.")
+            console.print("\n[yellow]Cancelled.[/]")
             return None
 
 
@@ -774,12 +794,11 @@ def collect_inputs_interactive(workflow: dict) -> dict[str, str]:
     inputs = {}
     
     if not inputs_schema:
-        print("\nNo inputs required for this workflow.")
+        console.print("\n[dim]No inputs required for this workflow.[/]")
         return inputs
     
-    print("\n" + "=" * 60)
-    print("Workflow Inputs")
-    print("=" * 60)
+    console.print()
+    console.print(Panel("[bold]Workflow Inputs[/]", border_style="blue"))
     
     for input_name, input_spec in inputs_schema.items():
         # input_spec может быть строкой (просто описание) или dict
@@ -795,35 +814,33 @@ def collect_inputs_interactive(workflow: dict) -> dict[str, str]:
             example = input_spec.get("example")
         
         # Формируем подсказку
-        prompt_parts = [f"\n  {input_name}: {description}"]
+        console.print(f"\n  [cyan]{input_name}:[/] {description}")
         
         if example:
-            prompt_parts.append(f"      Example: {example}")
+            console.print(f"      [dim]Example: {example}[/]")
         
         if default is not None:
-            prompt_parts.append(f"      Default: {default}")
+            console.print(f"      [dim]Default: {default}[/]")
         
         if not required:
-            prompt_parts.append("      (optional)")
-        
-        print("\n".join(prompt_parts))
+            console.print("      [dim](optional)[/]")
         
         # Запрашиваем ввод
         while True:
             try:
-                prompt = f"    > {input_name}"
+                prompt = f"    [bold]> {input_name}[/]"
                 if default is not None:
                     prompt += f" [{default}]: "
                 else:
                     prompt += ": "
                 
-                value = input(prompt).strip()
+                value = console.input(prompt).strip()
                 
                 if not value:
                     if default is not None:
                         value = str(default)
                     elif required:
-                        print("      This field is required.")
+                        console.print("      [yellow]This field is required.[/]")
                         continue
                     else:
                         value = ""
@@ -832,7 +849,7 @@ def collect_inputs_interactive(workflow: dict) -> dict[str, str]:
                 break
                 
             except KeyboardInterrupt:
-                print("\n\nCancelled.")
+                console.print("\n\n[yellow]Cancelled.[/]")
                 sys.exit(0)
     
     return inputs
@@ -840,28 +857,27 @@ def collect_inputs_interactive(workflow: dict) -> dict[str, str]:
 
 def confirm_execution(workflow: dict, inputs: dict[str, str]) -> bool:
     """Подтверждение запуска workflow."""
-    print("\n" + "=" * 60)
-    print("Ready to Execute")
-    print("=" * 60)
+    console.print()
+    console.print(Panel("[bold]Ready to Execute[/]", border_style="green"))
     
-    print(f"\n  Workflow: {workflow.get('name', 'N/A')}")
-    print(f"  Steps: {len(workflow.get('steps', []))}")
+    console.print(f"\n  [cyan]Workflow:[/] {workflow.get('name', 'N/A')}")
+    console.print(f"  [cyan]Steps:[/] {len(workflow.get('steps', []))}")
     
     if inputs:
-        print("\n  Inputs:")
+        console.print("\n  [bold]Inputs:[/]")
         for key, value in inputs.items():
             # Обрезаем длинные значения
             display_val = value if len(value) <= 50 else value[:47] + "..."
-            print(f"    {key}: {display_val}")
+            console.print(f"    [cyan]{key}:[/] {display_val}")
     
-    print()
+    console.print()
     
     while True:
         try:
-            answer = input("Proceed? [Y/n]: ").strip().lower()
+            answer = console.input("[bold]Proceed? [Y/n]:[/] ").strip().lower()
             return answer in ("", "y", "yes", "д", "да")
         except KeyboardInterrupt:
-            print("\nCancelled.")
+            console.print("\n[yellow]Cancelled.[/]")
             return False
 
 
@@ -961,15 +977,14 @@ Examples:
     
     # --info - показать конфигурацию
     if args.info:
-        print(Config.info())
+        console.print(Config.info())
         return 0
     
     # Интерактивный выбор workflow если не указан
     if not args.workflow:
-        print("\n" + "=" * 60)
-        print("iFlow Workflow Runner")
-        print("=" * 60)
-        print(Config.info())
+        console.print()
+        console.print(Panel("[bold blue]iFlow Workflow Runner[/]", border_style="blue"))
+        console.print(Config.info())
         
         workflow_path = select_workflow_interactive()
         if not workflow_path:
@@ -979,14 +994,14 @@ Examples:
             runner = WorkflowRunner(args.workflow, verbose=args.verbose, debug=args.debug)
             workflow_path = runner.workflow_path
         except Exception as e:
-            print(f"Error loading workflow: {e}")
+            console.print(f"[red]Error loading workflow: {e}[/]")
             return 1
     
     # Загружаем workflow
     try:
         runner = WorkflowRunner(str(workflow_path), verbose=args.verbose, debug=args.debug)
     except Exception as e:
-        print(f"Error loading workflow: {e}")
+        console.print(f"[red]Error loading workflow: {e}[/]")
         return 1
     
     # Собираем inputs
@@ -1001,12 +1016,12 @@ Examples:
     
     # Dry run
     if args.dry_run:
-        print("\nWorkflow loaded successfully!")
-        print(f"Name: {runner.workflow.get('name', 'N/A')}")
-        print(f"File: {runner.workflow_path}")
-        print(f"Steps: {len(runner.workflow.get('steps', []))}")
+        console.print("\n[green]Workflow loaded successfully![/]")
+        console.print(f"[cyan]Name:[/] {runner.workflow.get('name', 'N/A')}")
+        console.print(f"[cyan]File:[/] {runner.workflow_path}")
+        console.print(f"[cyan]Steps:[/] {len(runner.workflow.get('steps', []))}")
         for i, step in enumerate(runner.workflow.get("steps", []), 1):
-            print(f"  {i}. {step.get('name', 'unnamed')}")
+            console.print(f"  [dim]{i}.[/] {step.get('name', 'unnamed')}")
         return 0
     
     # Подтверждение (если не -y)
