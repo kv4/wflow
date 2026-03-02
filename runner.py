@@ -66,12 +66,17 @@ try:
     from iflow_sdk import IFlowClient, IFlowOptions, ApprovalMode, ErrorMessage
     from iflow_sdk.types import (
         AssistantMessage, TaskFinishMessage,
-        ToolCallMessage, ToolResultMessage, PlanMessage
+        ToolCallMessage, ToolResultMessage, PlanMessage,
+        ToolConfirmationRequestMessage
     )
 except ImportError:
     print("Error: iflow-cli-sdk not installed")
     print("Install: pip install iflow-cli-sdk")
     sys.exit(1)
+
+# Применяем патчи SDK (добавляет поддержку _iflow/user/questions)
+import sdk_patches
+from sdk_patches import UserQuestionsMessage
 
 
 # =============================================================================
@@ -385,6 +390,7 @@ class WorkflowRunner:
         
         result = ""
         current_agent = None
+        last_text_ended_with_newline = True  # Начинаем с новой строки
         
         async for msg in client.receive_messages():
             # === Assistant Message (text + thinking) ===
@@ -397,8 +403,22 @@ class WorkflowRunner:
                 
                 # Показываем текст ответа
                 if msg.chunk.text:
-                    result += msg.chunk.text
-                    print(msg.chunk.text, end="", flush=True)
+                    text = msg.chunk.text
+                    result += text
+                    
+                    # Если предыдущий текст не закончился переносом, добавим
+                    if not last_text_ended_with_newline:
+                        print()  # Перенос строки
+                    
+                    # Выводим текст
+                    print(text, end="", flush=True)
+                    
+                    # Проверяем, заканчивается ли текст переносом
+                    last_text_ended_with_newline = text.endswith('\n')
+                    
+                    # Показываем мигающий курсор в конце
+                    # \033[5m - мигание, \033[0m - сброс
+                    print("\033[5m▏\033[0m", end="", flush=True)
                 
                 # Показываем субагента
                 if msg.agent_info and self.debug:
@@ -409,11 +429,12 @@ class WorkflowRunner:
             
             # === Tool Call ===
             elif isinstance(msg, ToolCallMessage):
+                print()  # Перенос строки
                 if self.debug:
                     agent_str = ""
                     if msg.agent_info:
                         agent_str = f" (by {msg.agent_info.agent_id})"
-                    print(f"\n\033[33m🔧 [TOOL] {msg.tool_name}\033[0m{agent_str}")
+                    print(f"\033[33m🔧 [TOOL] {msg.tool_name}\033[0m{agent_str}")
                     if msg.args:
                         args_str = json.dumps(msg.args, ensure_ascii=False, indent=2)
                         for line in args_str.split('\n')[:10]:  # Limit args display
@@ -421,10 +442,11 @@ class WorkflowRunner:
             
             # === Tool Result ===
             elif isinstance(msg, ToolResultMessage):
+                print()  # Перенос строки
                 if self.debug:
                     status = "✓" if msg.status.value == "completed" else "✗"
                     status_color = "32" if msg.status.value == "completed" else "31"
-                    print(f"\n\033[{status_color}m📦 [RESULT] {status} {msg.tool_name}\033[0m")
+                    print(f"\033[{status_color}m📦 [RESULT] {status} {msg.tool_name}\033[0m")
                     if msg.content and msg.content.markdown:
                         lines = msg.content.markdown.split('\n')[:5]  # Limit result display
                         for line in lines:
@@ -432,8 +454,9 @@ class WorkflowRunner:
             
             # === Plan Update ===
             elif isinstance(msg, PlanMessage):
+                print()  # Перенос строки
                 if self.debug:
-                    print(f"\n\033[35m📋 [PLAN]\033[0m")
+                    print(f"\033[35m📋 [PLAN]\033[0m")
                     status_icons = {"pending": "⏳", "in_progress": "▶", "completed": "✓"}
                     for entry in msg.entries[:10]:  # Limit entries display
                         icon = status_icons.get(entry.status, "•")
@@ -442,10 +465,119 @@ class WorkflowRunner:
             
             # === Error ===
             elif isinstance(msg, ErrorMessage):
-                print(f"\n\033[31m❌ [ERROR] {msg}\033[0m")
+                print()  # Перенос строки
+                print(f"\033[31m❌ [ERROR] {msg}\033[0m")
+            
+            # === Permission Request (Tool Confirmation) ===
+            elif isinstance(msg, ToolConfirmationRequestMessage):
+                print()  # Перенос строки
+                print(f"\033[33m🔐 [PERMISSION REQUEST]\033[0m")
+                print(f"\n  Kind: {msg.tool_call.kind}")
+                print(f"  Title: {msg.tool_call.title}")
+                if msg.tool_call.locations:
+                    for loc in msg.tool_call.locations[:3]:
+                        print(f"  Location: {loc.path}")
+                        if loc.line_start:
+                            print(f"    Lines: {loc.line_start}-{loc.line_end or loc.line_start}")
+                
+                print("\n  Options:")
+                for i, opt in enumerate(msg.options, 1):
+                    print(f"    [{i}] {opt.label}")
+                    if opt.description:
+                        print(f"        {opt.description}")
+                
+                # Запрашиваем выбор пользователя
+                while True:
+                    try:
+                        choice = input("\n  Select option (number): ").strip()
+                        if choice.isdigit():
+                            idx = int(choice) - 1
+                            if 0 <= idx < len(msg.options):
+                                selected = msg.options[idx]
+                                await client.respond_to_tool_confirmation(
+                                    msg.request_id, selected.id
+                                )
+                                print(f"\n\033[32m✓ Selected: {selected.label}\033[0m")
+                                break
+                        print(f"  Please enter a number from 1 to {len(msg.options)}")
+                    except KeyboardInterrupt:
+                        await client.cancel_tool_confirmation(msg.request_id)
+                        print("\n\033[33m✗ Cancelled by user\033[0m")
+                        raise RuntimeError("Permission request cancelled by user")
+            
+            # === User Questions (from agent) ===
+            elif isinstance(msg, UserQuestionsMessage):
+                print()  # Перенос строки
+                print(f"\033[36m❓ [AGENT QUESTIONS]\033[0m")
+                
+                answers = []
+                for i, q in enumerate(msg.questions, 1):
+                    header = q.get("header", f"Question {i}")
+                    question = q.get("question", "")
+                    options = q.get("options", [])
+                    multi_select = q.get("multiSelect", False)
+                    
+                    print(f"\n  \033[36m[{header}]\033[0m {question}")
+                    
+                    if options:
+                        print("  Options:")
+                        for j, opt in enumerate(options, 1):
+                            label = opt.get("label", str(opt))
+                            desc = opt.get("description", "")
+                            if desc:
+                                print(f"    [{j}] {label} — {desc}")
+                            else:
+                                print(f"    [{j}] {label}")
+                        
+                        if multi_select:
+                            print("  (You can select multiple, comma-separated: 1,2,3)")
+                        
+                        while True:
+                            try:
+                                choice = input("  > ").strip()
+                                
+                                if multi_select:
+                                    # Парсим множественный выбор
+                                    indices = [int(x.strip()) - 1 for x in choice.split(",") if x.strip().isdigit()]
+                                    if all(0 <= idx < len(options) for idx in indices):
+                                        selected_labels = [options[idx].get("label", options[idx]) for idx in indices]
+                                        answers.append({
+                                            "question": i - 1,
+                                            "selected": selected_labels,
+                                            "answer": ", ".join(selected_labels)
+                                        })
+                                        break
+                                else:
+                                    if choice.isdigit():
+                                        idx = int(choice) - 1
+                                        if 0 <= idx < len(options):
+                                            answers.append({
+                                                "question": i - 1,
+                                                "answer": options[idx].get("label", options[idx])
+                                            })
+                                            break
+                                
+                                print(f"  Please enter a valid option")
+                            except KeyboardInterrupt:
+                                raise RuntimeError("Questions cancelled by user")
+                    else:
+                        # Свободный ввод
+                        try:
+                            answer = input("  > ").strip()
+                            answers.append({
+                                "question": i - 1,
+                                "answer": answer
+                            })
+                        except KeyboardInterrupt:
+                            raise RuntimeError("Questions cancelled by user")
+                
+                # Отправляем ответы
+                await client._protocol.respond_to_user_questions(msg.request_id, answers)
+                print(f"\n\033[32m✓ Answers sent\033[0m")
             
             # === Task Finished ===
             elif isinstance(msg, TaskFinishMessage):
+                print()  # Перенос строки
                 break
         
         # Восстанавливаем глобальный approval_mode после шага
