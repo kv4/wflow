@@ -325,7 +325,30 @@ class WorkflowRunner:
             pending_deps = [d for d in step.get("depends_on", []) if d not in self.state]
             raise RuntimeError(f"Dependencies not satisfied: {pending_deps}")
         
-        self._print_step_header(step_name, step_num, total)
+        # Проверяем interactive флаг - запрос подтверждения перед шагом
+        if step.get("interactive"):
+            self._print_step_header(step_name, step_num, total)
+            print("\n⚠️  This step requires confirmation.")
+            
+            step_desc = step.get("description", "")
+            if step_desc:
+                print(f"   Description: {step_desc}")
+            
+            while True:
+                try:
+                    answer = input("\nProceed with this step? [Y/n]: ").strip().lower()
+                    if answer in ("", "y", "yes", "д", "да"):
+                        break
+                    elif answer in ("n", "no", "н", "нет"):
+                        raise RuntimeError(f"Step '{step_name}' cancelled by user")
+                    else:
+                        print("Please enter Y or N")
+                except KeyboardInterrupt:
+                    print("\nCancelled.")
+                    raise RuntimeError(f"Step '{step_name}' cancelled by user")
+        else:
+            self._print_step_header(step_name, step_num, total)
+        
         start_time = datetime.now()
         
         prompt = self._load_prompt(step)
@@ -335,6 +358,28 @@ class WorkflowRunner:
         
         if self.verbose:
             print(f"\n[PROMPT]\n{prompt}\n[/PROMPT]\n")
+        
+        # Переопределение approval_mode для конкретного шага
+        step_approval = step.get("approval")
+        if step_approval:
+            # Определяем режим для шага
+            if step_approval.lower() == "ask":
+                step_approval_mode = ApprovalMode.DEFAULT
+            elif step_approval.lower() == "auto":
+                step_approval_mode = ApprovalMode.AUTO_EDIT
+            elif step_approval.lower() == "yolo":
+                step_approval_mode = ApprovalMode.YOLO
+            elif step_approval.lower() == "plan":
+                step_approval_mode = ApprovalMode.PLAN
+            else:
+                step_approval_mode = self.global_approval_mode
+            
+            # Если режим отличается от текущего, нужно пересоздать клиент
+            if step_approval_mode != self.global_approval_mode:
+                if self.debug:
+                    print(f"\n\033[33m🔒 [APPROVAL] Switching to {step_approval.upper()} for this step\033[0m")
+                # Обновляем approval_mode в текущей сессии через options
+                client._options.approval_mode = step_approval_mode
         
         await client.send_message(prompt)
         
@@ -403,6 +448,10 @@ class WorkflowRunner:
             elif isinstance(msg, TaskFinishMessage):
                 break
         
+        # Восстанавливаем глобальный approval_mode после шага
+        if step_approval:
+            client._options.approval_mode = self.global_approval_mode
+        
         duration = (datetime.now() - start_time).total_seconds()
         self._print_step_footer(step_name, True, duration)
         
@@ -443,15 +492,16 @@ class WorkflowRunner:
         for key, value in inputs.items():
             print(f"  {key}: {value}")
         
-        approval_mode_str = self.workflow.get("approval_mode", "YOLO").upper()
-        approval_mode = getattr(ApprovalMode, approval_mode_str, ApprovalMode.YOLO)
+        # Default approval_mode - DEFAULT (безопаснее чем YOLO)
+        approval_mode_str = self.workflow.get("approval_mode", "DEFAULT").upper()
+        self.global_approval_mode = getattr(ApprovalMode, approval_mode_str, ApprovalMode.DEFAULT)
         
         options = IFlowOptions(
             file_access=True,
             file_allowed_dirs=[str(Config.PROJECT_ROOT)],
             cwd=str(Config.PROJECT_ROOT),
             timeout=self.workflow.get("timeout", 600.0),
-            approval_mode=approval_mode
+            approval_mode=self.global_approval_mode
         )
         
         total_steps = len(self.workflow["steps"])
@@ -461,26 +511,38 @@ class WorkflowRunner:
                 for i, step in enumerate(self.workflow["steps"], 1):
                     step_name = step.get("name", f"step_{i}")
                     
-                    try:
-                        result = await self._execute_step(client, step, i, total_steps)
-                        self.state[step_name] = result
-                        
-                        if "on_success" in step:
-                            print(f"\n[HOOK] {step['on_success']}")
+                    # Определяем количество попыток
+                    on_failure = step.get("on_failure", {})
+                    max_retries = on_failure.get("retry", 0) if isinstance(on_failure, dict) else 0
+                    attempt = 0
                     
-                    except Exception as e:
-                        self.failed = True
-                        self.error_message = str(e)
+                    while True:
+                        try:
+                            result = await self._execute_step(client, step, i, total_steps)
+                            self.state[step_name] = result
+                            
+                            if "on_success" in step:
+                                print(f"\n[HOOK] {step['on_success']}")
+                            
+                            break  # Успех - выходим из цикла попыток
                         
-                        if "on_failure" in step:
-                            on_failure = step["on_failure"]
-                            if isinstance(on_failure, dict):
-                                if on_failure.get("retry"):
-                                    print(f"\n[RETRY] Attempting retry...")
+                        except Exception as e:
+                            attempt += 1
+                            
+                            if attempt <= max_retries:
+                                print(f"\n\033[33m⚠️  [RETRY] Attempt {attempt}/{max_retries} for step '{step_name}'\033[0m")
                                 if on_failure.get("notify"):
-                                    print(f"\n[NOTIFY] Step failed: {step_name}")
-                        
-                        raise RuntimeError(f"Step '{step_name}' failed: {e}")
+                                    print(f"\n[NOTIFY] Step '{step_name}' failed, retrying...")
+                                continue  # Повторяем попытку
+                            
+                            # Попытки исчерпаны
+                            self.failed = True
+                            self.error_message = str(e)
+                            
+                            if isinstance(on_failure, dict) and on_failure.get("notify"):
+                                print(f"\n[NOTIFY] Step failed after {max_retries} retries: {step_name}")
+                            
+                            raise RuntimeError(f"Step '{step_name}' failed: {e}")
         
         except Exception as e:
             print(f"\n\n{'='*60}")
