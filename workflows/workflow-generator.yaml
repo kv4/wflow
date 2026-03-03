@@ -5,7 +5,7 @@
 # Использует спецификацию из prompts/workflow-spec.md
 #
 # Запуск:
-#   python runner.py workflow-generator \
+#   python wflow.py workflow-generator \
 #     -i task_description="Создать workflow для генерации API клиента" \
 #     -i workflow_name=api-client-generator
 # =============================================================================
@@ -31,7 +31,7 @@ inputs:
     description: "Директория для сохранения workflow"
     required: false
     default: "workflows"
-    example: ".iflow/workflows"
+    example: ".wflow/workflows"
 
 env:
   SPEC_FILE: prompts/workflow-spec.md
@@ -142,7 +142,7 @@ steps:
       # Пояснение что делает workflow
       #
       # Запуск:
-      #   python runner.py workflow-name -i param=value
+      #   python wflow.py workflow-name -i param=value
       # =============================================================================
       
       name: "..."
@@ -208,7 +208,7 @@ steps:
       ## Использование
       ```bash
       # Команда для запуска
-      python runner.py ${{ inputs.workflow_name }} [параметры]
+      python wflow.py ${{ inputs.workflow_name }} [параметры]
       ```
       
       ## Структура шагов

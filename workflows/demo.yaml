@@ -5,8 +5,8 @@
 # Ничего не создаёт, только показывает как работает передача контекста.
 #
 # Запуск:
-#   python runner.py demo                    # Интерактивный ввод
-#   python runner.py demo -i user_name=Test  # С параметрами
+#   python wflow.py demo                    # Интерактивный ввод
+#   python wflow.py demo -i user_name=Test  # С параметрами
 # =============================================================================
 
 name: "Demo Workflow"

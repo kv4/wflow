@@ -4,7 +4,7 @@
 # Анализирует изменения в коде и создаёт рекомендации.
 #
 # Запуск:
-#   python runner.py workflows/code-review.yaml \
+#   python wflow.py workflows/code-review.yaml \
 #     -i project_path=/var/www/project \
 #     -i branch=feature/my-feature
 # =============================================================================

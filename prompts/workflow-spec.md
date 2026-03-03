@@ -1,16 +1,16 @@
-# iFlow Workflow Specification
+# wflow Workflow Specification
 
-> Полная спецификация формата workflow для iFlow CLI Runner.
+> Полная спецификация формата workflow.
 
 ## Обзор
 
-Workflow — это YAML-файл, описывающий последовательность шагов, которые выполняет AI-агент. Каждый шаг содержит промпт и может зависеть от результатов предыдущих шагов.
+Workflow — это YAML-файл, описывающий последовательность шагов, которые выполняет AI-агент iFlow CLI. Каждый шаг содержит промпт и может зависеть от результатов предыдущих шагов.
 
 **Ключевые принципы:**
 - Гарантированный порядок выполнения
 - Передача контекста между шагами
 - Поддержка переменных и подстановок
-- Интеграция с инструментами iFlow CLI
+- Полный доступ к инструментам iFlow CLI
 
 ---
 
@@ -557,7 +557,7 @@ timeout: 1200
 
 ```
 my-project/
-├── .iflow/
+├── .wflow/
 │   ├── .env                    # Конфигурация
 │   ├── workflows/              # Workflow файлы
 │   │   ├── feature.yaml
@@ -571,10 +571,10 @@ my-project/
 ### .env файл
 
 ```bash
-# .iflow/.env
-IFLOW_PROJECT_ROOT=/var/www/my-project
-IFLOW_WORKFLOWS_DIR=.iflow/workflows
-IFLOW_PROMPTS_DIR=.iflow/prompts
+# .wflow/.env
+WFLOW_PROJECT_ROOT=/var/www/my-project
+WFLOW_WORKFLOWS_DIR=.wflow/workflows
+WFLOW_PROMPTS_DIR=.wflow/prompts
 ```
 
 ---
@@ -583,16 +583,16 @@ IFLOW_PROMPTS_DIR=.iflow/prompts
 
 ```bash
 # Показать конфигурацию
-python runner.py --info
+python wflow.py --info
 
 # Валидация без запуска
-python runner.py workflow.yaml --dry-run
+python wflow.py workflow.yaml --dry-run
 
 # Подробный вывод
-python runner.py workflow.yaml --verbose
+python wflow.py workflow.yaml --verbose
 
 # Debug: thinking, tools, subagents
-python runner.py workflow.yaml --debug
+python wflow.py workflow.yaml --debug
 ```
 
 ---

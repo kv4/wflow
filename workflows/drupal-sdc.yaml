@@ -5,7 +5,7 @@
 # процессу с гарантированной последовательностью шагов.
 #
 # Запуск:
-#   python runner.py workflows/drupal-sdc.yaml \
+#   python wflow.py workflows/drupal-sdc.yaml \
 #     -i component_name=hero_banner \
 #     -i requirements="Баннер с заголовком, CTA кнопкой и фоновым изображением" \
 #     -i module=my_custom
