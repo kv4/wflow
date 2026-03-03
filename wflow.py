@@ -1,20 +1,20 @@
 #!/usr/bin/env python3
 """
-iFlow Workflow Runner
+wflow - Workflow Runner
 
 Запускает workflow из YAML файлов с гарантированным выполнением шагов.
 Использует iFlow SDK для взаимодействия с iFlow CLI.
 
 Переменные окружения (можно задать в .env файле):
-    IFLOW_PROJECT_ROOT   - Корневая директория проекта (по умолчанию cwd)
-    IFLOW_WORKFLOWS_DIR  - Директория с workflow файлами
-    IFLOW_PROMPTS_DIR    - Директория с файлами промптов
-    IFLOW_RUNNER_DIR     - Директория установки runner (определяется автоматически)
+    WFLOW_PROJECT_ROOT   - Корневая директория проекта (по умолчанию cwd)
+    WFLOW_WORKFLOWS_DIR  - Директория с workflow файлами
+    WFLOW_PROMPTS_DIR    - Директория с файлами промптов
+    WFLOW_RUNNER_DIR     - Директория установки runner (определяется автоматически)
 
 Usage:
-    python runner.py                     # Интерактивный режим
-    python runner.py workflow.yaml -i key=value
-    python runner.py workflows/drupal-sdc.yaml -i component_name=hero
+    python wflow.py                     # Интерактивный режим
+    python wflow.py workflow.yaml -i key=value
+    python wflow.py workflows/drupal-sdc.yaml -i component_name=hero
 """
 
 # =============================================================================
@@ -102,7 +102,7 @@ class Config:
         
         # Определяем project root
         cls.PROJECT_ROOT = Path(
-            os.getenv("IFLOW_PROJECT_ROOT", "") or 
+            os.getenv("WFLOW_PROJECT_ROOT", "") or 
             str(project_dir or Path.cwd())
         ).resolve()
         
@@ -118,19 +118,19 @@ class Config:
         
         # Директория с workflows
         cls.WORKFLOWS_DIR = cls._resolve_path(
-            os.getenv("IFLOW_WORKFLOWS_DIR"),
-            [cls.PROJECT_ROOT / ".iflow" / "workflows", cls.RUNNER_DIR / "workflows"]
+            os.getenv("WFLOW_WORKFLOWS_DIR"),
+            [cls.PROJECT_ROOT / ".wflow" / "workflows", cls.RUNNER_DIR / "workflows"]
         )
         
         # Директория с prompts
         cls.PROMPTS_DIR = cls._resolve_path(
-            os.getenv("IFLOW_PROMPTS_DIR"),
-            [cls.PROJECT_ROOT / ".iflow" / "prompts", cls.RUNNER_DIR / "prompts"]
+            os.getenv("WFLOW_PROMPTS_DIR"),
+            [cls.PROJECT_ROOT / ".wflow" / "prompts", cls.RUNNER_DIR / "prompts"]
         )
         
         # Переопределяем PROJECT_ROOT если изменился в .env
         cls.PROJECT_ROOT = Path(
-            os.getenv("IFLOW_PROJECT_ROOT", str(cls.PROJECT_ROOT))
+            os.getenv("WFLOW_PROJECT_ROOT", str(cls.PROJECT_ROOT))
         ).resolve()
     
     @classmethod
@@ -883,26 +883,26 @@ def parse_input(value: str) -> tuple[str, str]:
 
 def main():
     parser = argparse.ArgumentParser(
-        description="iFlow Workflow Runner",
+        description="wflow - Workflow Runner",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Environment Variables:
-  IFLOW_PROJECT_ROOT    Project root directory (default: cwd)
-  IFLOW_WORKFLOWS_DIR   Directory with workflow files
-  IFLOW_PROMPTS_DIR     Directory with prompt files
+  WFLOW_PROJECT_ROOT    Project root directory (default: cwd)
+  WFLOW_WORKFLOWS_DIR   Directory with workflow files
+  WFLOW_PROMPTS_DIR     Directory with prompt files
 
 Examples:
   # Интерактивный режим (выбор workflow и ввод параметров)
-  python runner.py
+  python wflow.py
 
   # Запуск workflow по имени
-  python runner.py demo -i name=test
+  python wflow.py demo -i name=test
 
   # Запуск с полным путём
-  python runner.py workflows/drupal-sdc.yaml -i component_name=hero
+  python wflow.py workflows/drupal-sdc.yaml -i component_name=hero
 
   # Показать конфигурацию
-  python runner.py --info
+  python wflow.py --info
         """
     )
     
@@ -971,7 +971,7 @@ Examples:
     # Интерактивный выбор workflow если не указан
     if not args.workflow:
         console.print()
-        console.print(Panel("[bold blue]iFlow Workflow Runner[/]", border_style="blue"))
+        console.print(Panel("[bold blue]wflow - Workflow Runner[/]", border_style="blue"))
         console.print(Config.info())
         
         workflow_path = select_workflow_interactive()
