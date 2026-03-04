@@ -49,7 +49,11 @@ if _VENV_DIR and not sys.prefix.startswith(str(_VENV_DIR)):
 import argparse
 import asyncio
 import json
+import logging
 import re
+import socket
+import subprocess
+import time
 from datetime import datetime
 from typing import Any
 
@@ -61,6 +65,126 @@ from rich.table import Table
 
 # Rich console для красивого вывода
 console = Console()
+
+# Logger для отладки
+logger = logging.getLogger(__name__)
+
+# =============================================================================
+# ACP Server Check
+# =============================================================================
+
+def check_acp_server(host: str = "localhost", port: int = 8090, timeout: float = 2.0) -> bool:
+    """Проверяет, запущен ли ACP сервер на указанном порту.
+    
+    Args:
+        host: Хост для проверки
+        port: Порт для проверки
+        timeout: Таймаут подключения в секундах
+    
+    Returns:
+        True если сервер доступен, False иначе
+    """
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True
+    except OSError:
+        return False
+
+
+def find_acp_server(start_port: int = 8090, max_attempts: int = 10) -> int | None:
+    """Ищет запущенный ACP сервер, проверяя порты.
+    
+    Args:
+        start_port: Начальный порт для проверки
+        max_attempts: Количество портов для проверки
+    
+    Returns:
+        Номер порта если сервер найден, None иначе
+    """
+    for port in range(start_port, start_port + max_attempts):
+        if check_acp_server("localhost", port):
+            return port
+    return None
+
+
+def start_acp_server(port: int = 8090, timeout: float = 10.0) -> tuple[bool, int | None]:
+    """Запускает ACP сервер и ждёт его готовности.
+    
+    Args:
+        port: Порт для запуска
+        timeout: Максимальное время ожидания в секундах
+    
+    Returns:
+        Tuple (success, actual_port)
+    """
+    import subprocess
+    import time
+    
+    # Проверяем, не занят ли порт
+    if check_acp_server("localhost", port):
+        return True, port
+    
+    # Запускаем iFlow
+    cmd = ["iflow", "--experimental-acp", "--port", str(port)]
+    logger.debug(f"Starting iFlow: {' '.join(cmd)}")
+    
+    try:
+        process = subprocess.Popen(
+            cmd,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            stdin=subprocess.DEVNULL,
+            start_new_session=True  # Отделяем от текущего процесса
+        )
+    except FileNotFoundError:
+        return False, None
+    except Exception as e:
+        logger.error(f"Failed to start iFlow: {e}")
+        return False, None
+    
+    # Ждём готовности с информативным выводом
+    start_time = time.time()
+    check_interval = 0.5
+    
+    while time.time() - start_time < timeout:
+        if check_acp_server("localhost", port):
+            return True, port
+        
+        # Проверяем, не упал ли процесс
+        if process.poll() is not None:
+            return False, None
+        
+        time.sleep(check_interval)
+    
+    # Таймаут
+    process.terminate()
+    return False, None
+
+
+def ensure_acp_server(auto_start: bool = True, preferred_port: int = 8090) -> tuple[int | None, bool]:
+    """Проверяет и при необходимости запускает ACP сервер.
+    
+    Args:
+        auto_start: Запускать сервер если не найден
+        preferred_port: Предпочитаемый порт
+    
+    Returns:
+        Tuple (port, was_started) - порт и был ли сервер запущен этим вызовом
+    """
+    # Сначала ищем уже запущенный сервер
+    existing_port = find_acp_server(preferred_port)
+    if existing_port:
+        return existing_port, False
+    
+    if not auto_start:
+        return None, False
+    
+    # Запускаем сервер
+    success, port = start_acp_server(preferred_port)
+    if success:
+        return port, True
+    
+    return None, False
 
 # Загружаем .env файлы
 try:
@@ -96,6 +220,11 @@ class Config:
     # Директория установки runner (где лежит этот скрипт)
     RUNNER_DIR: Path = Path(__file__).parent.resolve()
     
+    # ACP сервер
+    ACP_HOST: str = "localhost"
+    ACP_PORT: int = 8090
+    ACP_AUTO_START: bool = False  # Не автостартовать iFlow
+    
     @classmethod
     def load(cls, project_dir: Path | None = None):
         """Загружает конфигурацию из .env файлов и переменных окружения."""
@@ -128,6 +257,11 @@ class Config:
             [cls.PROJECT_ROOT / ".wflow" / "prompts", cls.RUNNER_DIR / "prompts"]
         )
         
+        # ACP сервер
+        cls.ACP_HOST = os.getenv("WFLOW_ACP_HOST", "localhost")
+        cls.ACP_PORT = int(os.getenv("WFLOW_ACP_PORT", "8090"))
+        cls.ACP_AUTO_START = os.getenv("WFLOW_ACP_AUTO_START", "true").lower() in ("true", "1", "yes")
+        
         # Переопределяем PROJECT_ROOT если изменился в .env
         cls.PROJECT_ROOT = Path(
             os.getenv("WFLOW_PROJECT_ROOT", str(cls.PROJECT_ROOT))
@@ -151,12 +285,19 @@ class Config:
     @classmethod
     def info(cls) -> str:
         """Возвращает информацию о конфигурации."""
+        acp_status = "running" if check_acp_server(cls.ACP_HOST, cls.ACP_PORT) else "not running"
         return f"""
 Configuration:
   PROJECT_ROOT:   {cls.PROJECT_ROOT}
   WORKFLOWS_DIR:  {cls.WORKFLOWS_DIR}
   PROMPTS_DIR:    {cls.PROMPTS_DIR}
   RUNNER_DIR:     {cls.RUNNER_DIR}
+
+ACP Server:
+  Host:           {cls.ACP_HOST}
+  Port:           {cls.ACP_PORT}
+  Status:         {acp_status}
+  Auto-start:     {cls.ACP_AUTO_START}
 """
 
 
@@ -627,16 +768,42 @@ class WorkflowRunner:
         for key, value in inputs.items():
             console.print(f"  [cyan]{key}:[/] {value}")
         
+        # Проверяем и при необходимости запускаем ACP сервер
+        console.print()
+        acp_port, was_started = ensure_acp_server(
+            auto_start=Config.ACP_AUTO_START,
+            preferred_port=Config.ACP_PORT
+        )
+        
+        if acp_port is None:
+            console.print(Panel(
+                f"[red bold]ACP сервер не найден и не удалось его запустить[/]\n\n"
+                f"[yellow]Запустите iFlow вручную:[/]\n\n"
+                f"  [cyan]iflow --experimental-acp --port {Config.ACP_PORT}[/]",
+                title="[red bold]ACP SERVER ERROR[/]",
+                border_style="red"
+            ))
+            raise RuntimeError(f"ACP server not running and auto-start failed")
+        
+        if was_started:
+            console.print(f"[green]✓ ACP сервер запущен на порту {acp_port}[/]")
+        elif acp_port != Config.ACP_PORT:
+            console.print(f"[cyan]ℹ️  ACP сервер найден на порту {acp_port} (не на {Config.ACP_PORT})[/]")
+        else:
+            console.print(f"[dim]✓ ACP сервер уже запущен на порту {acp_port}[/]")
+        
         # Default approval_mode - DEFAULT (безопаснее чем YOLO)
         approval_mode_str = self.workflow.get("approval_mode", "DEFAULT").upper()
         self.global_approval_mode = getattr(ApprovalMode, approval_mode_str, ApprovalMode.DEFAULT)
         
         options = IFlowOptions(
+            url=f"ws://{Config.ACP_HOST}:{acp_port}/acp",
             file_access=True,
             file_allowed_dirs=[str(Config.PROJECT_ROOT)],
             cwd=str(Config.PROJECT_ROOT),
             timeout=self.workflow.get("timeout", 600.0),
-            approval_mode=self.global_approval_mode
+            approval_mode=self.global_approval_mode,
+            auto_start_process=False,  # Мы сами управляем запуском
         )
         
         total_steps = len(self.workflow["steps"])
@@ -957,40 +1124,90 @@ Examples:
         help="Skip confirmation prompt"
     )
     
+    parser.add_argument(
+        "--exit-code",
+        action="store_true",
+        help="Output only exit code (0=success, 1=error, 2=acp not running). Useful for pipelines"
+    )
+    
+    parser.add_argument(
+        "--check-acp",
+        action="store_true",
+        help="Check if ACP server is running and exit with appropriate code"
+    )
+    
     args = parser.parse_args()
     
     # Загружаем конфигурацию
     project_dir = args.directory if args.directory else None
     Config.load(project_dir)
     
+    # Exit codes для pipeline:
+    # 0 = success
+    # 1 = workflow error
+    # 2 = ACP server not running
+    EXIT_SUCCESS = 0
+    EXIT_ERROR = 1
+    EXIT_ACP_NOT_RUNNING = 2
+    
+    # --check-acp - проверка ACP сервера
+    if args.check_acp:
+        acp_port = find_acp_server(Config.ACP_PORT)
+        if args.exit_code:
+            # Для pipeline - просто выводим порт или nothing
+            if acp_port:
+                print(acp_port)
+                return EXIT_SUCCESS
+            else:
+                return EXIT_ACP_NOT_RUNNING
+        else:
+            # Обычный вывод
+            if acp_port:
+                console.print(f"[green]✓ ACP server running on port {acp_port}[/]")
+                return EXIT_SUCCESS
+            else:
+                console.print(f"[red]✗ ACP server not found on port {Config.ACP_PORT}[/]")
+                console.print(f"\n[yellow]Start iFlow with:[/] iflow --experimental-acp --port {Config.ACP_PORT}")
+                return EXIT_ACP_NOT_RUNNING
+    
     # --info - показать конфигурацию
     if args.info:
         console.print(Config.info())
-        return 0
+        return EXIT_SUCCESS
     
     # Интерактивный выбор workflow если не указан
     if not args.workflow:
+        if args.exit_code:
+            print("Error: workflow required in --exit-code mode", file=sys.stderr)
+            return EXIT_ERROR
+            
         console.print()
         console.print(Panel("[bold blue]wflow - Workflow Runner[/]", border_style="blue"))
         console.print(Config.info())
         
         workflow_path = select_workflow_interactive()
         if not workflow_path:
-            return 1
+            return EXIT_ERROR
     else:
         try:
             runner = WorkflowRunner(args.workflow, verbose=args.verbose, debug=args.debug)
             workflow_path = runner.workflow_path
         except Exception as e:
+            if args.exit_code:
+                print(f"Error: {e}", file=sys.stderr)
+                return EXIT_ERROR
             console.print(f"[red]Error loading workflow: {e}[/]")
-            return 1
+            return EXIT_ERROR
     
     # Загружаем workflow
     try:
         runner = WorkflowRunner(str(workflow_path), verbose=args.verbose, debug=args.debug)
     except Exception as e:
+        if args.exit_code:
+            print(f"Error: {e}", file=sys.stderr)
+            return EXIT_ERROR
         console.print(f"[red]Error loading workflow: {e}[/]")
-        return 1
+        return EXIT_ERROR
     
     # Собираем inputs
     cli_inputs = dict(args.input)
@@ -1000,7 +1217,18 @@ Examples:
     if cli_inputs:
         inputs = cli_inputs
     else:
-        inputs = collect_inputs_interactive(runner.workflow)
+        if args.exit_code:
+            # В pipeline режиме все inputs должны быть переданы через -i
+            required = runner.get_required_inputs()
+            if required:
+                missing = [k for k, v in required.items() 
+                          if isinstance(v, dict) and v.get("required", True) or isinstance(v, str)]
+                if missing:
+                    print(f"Error: missing required inputs: {', '.join(missing)}", file=sys.stderr)
+                    return EXIT_ERROR
+            inputs = {}
+        else:
+            inputs = collect_inputs_interactive(runner.workflow)
     
     # Dry run
     if args.dry_run:
@@ -1010,19 +1238,30 @@ Examples:
         console.print(f"[cyan]Steps:[/] {len(runner.workflow.get('steps', []))}")
         for i, step in enumerate(runner.workflow.get("steps", []), 1):
             console.print(f"  [dim]{i}.[/] {step.get('name', 'unnamed')}")
-        return 0
+        return EXIT_SUCCESS
     
     # Подтверждение (если не -y)
-    if not args.yes and not args.workflow:
+    if not args.yes and not args.workflow and not args.exit_code:
         if not confirm_execution(runner.workflow, inputs):
-            return 0
+            return EXIT_SUCCESS
     
     # Запускаем
     try:
         runner.run(inputs)
-        return 0
-    except Exception:
-        return 1
+        return EXIT_SUCCESS
+    except RuntimeError as e:
+        if args.exit_code:
+            print(f"Error: {e}", file=sys.stderr)
+        # Проверяем, связана ли ошибка с ACP
+        if "ACP" in str(e) or "server not running" in str(e).lower():
+            return EXIT_ACP_NOT_RUNNING
+        return EXIT_ERROR
+    except Exception as e:
+        if args.exit_code:
+            print(f"Error: {e}", file=sys.stderr)
+        else:
+            console.print(f"[red]Unexpected error: {e}[/]")
+        return EXIT_ERROR
 
 
 if __name__ == "__main__":
