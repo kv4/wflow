@@ -646,46 +646,76 @@ class WorkflowRunner:
             
             # === User Questions (from agent) ===
             elif isinstance(msg, UserQuestionsMessage):
+                console.print()
                 console.print(Panel(
-                    "[bold]Agent is asking questions:[/]",
-                    title="[cyan]❓ AGENT QUESTIONS[/]",
+                    f"[bold]Agent задаёт {len(msg.questions)} вопрос(ов):[/]",
+                    title="[cyan]❓ ВОПРОСЫ[/]",
                     border_style="cyan"
                 ))
                 
                 answers = []
                 for i, q in enumerate(msg.questions, 1):
-                    header = q.get("header", f"Question {i}")
+                    header = q.get("header", f"Вопрос {i}")
                     question = q.get("question", "")
                     options = q.get("options", [])
                     multi_select = q.get("multiSelect", False)
                     
-                    console.print(f"\n[cyan bold][{header}][/][bold] {question}[/]")
+                    # Разделитель между вопросами
+                    if i > 1:
+                        console.print()
+                    console.print(f"[dim]{'─' * 60}[/]")
+                    console.print(f"\n[cyan bold]❓ [{header}][/]")
+                    console.print(f"[bold]{question}[/]\n")
                     
                     if options:
-                        console.print("[bold]Options:[/]")
+                        console.print("[bold]Варианты:[/]")
                         for j, opt in enumerate(options, 1):
                             label = opt.get("label", str(opt))
                             desc = opt.get("description", "")
                             if desc:
-                                console.print(f"  [cyan][{j}][/][bold]{label}[/] — [dim]{desc}[/]")
+                                # Ограничиваем длину описания
+                                desc_short = desc[:70] + "..." if len(desc) > 70 else desc
+                                console.print(f"  [cyan bold][{j}][/][bold]{label}[/]")
+                                console.print(f"      [dim]{desc_short}[/]")
                             else:
-                                console.print(f"  [cyan][{j}][/][bold]{label}[/]")
+                                console.print(f"  [cyan bold][{j}][/][bold]{label}[/]")
+                        
+                        # Показываем опцию для произвольного ввода
+                        other_num = len(options) + 1
+                        console.print(f"  [yellow bold][{other_num}][/][bold]Другое...[/]")
+                        console.print("      [dim]Ввести свой ответ[/]")
                         
                         if multi_select:
-                            console.print("[dim](You can select multiple, comma-separated: 1,2,3)[/]")
+                            console.print("\n[dim]💡 Можно выбрать несколько через запятую: 1,2,3[/]")
                         
                         while True:
                             try:
-                                choice = console.input("  [bold]>[/] ").strip()
+                                prompt_text = "  [bold]Выберите вариант:[/] " if not multi_select else "  [bold]Выберите (через запятую):[/] "
+                                choice = console.input(prompt_text).strip()
                                 
                                 if multi_select:
                                     # Парсим множественный выбор
-                                    indices = [int(x.strip()) - 1 for x in choice.split(",") if x.strip().isdigit()]
-                                    if all(0 <= idx < len(options) for idx in indices):
-                                        selected_labels = [options[idx].get("label", options[idx]) for idx in indices]
+                                    parts = [x.strip() for x in choice.split(",")]
+                                    indices = []
+                                    other_text = None
+                                    
+                                    for part in parts:
+                                        if part.isdigit():
+                                            idx = int(part) - 1
+                                            if 0 <= idx < len(options):
+                                                indices.append(idx)
+                                            elif idx == len(options):  # "Other" option
+                                                other_text = console.input("  [bold]Введите ответ:[/] ").strip()
+                                    
+                                    if indices or other_text:
+                                        selected_labels = [options[idx].get("label") for idx in indices if idx < len(options)]
+                                        selected_indices = [idx for idx in indices if idx < len(options)]
+                                        if other_text:
+                                            selected_labels.append(other_text)
                                         answers.append({
                                             "question": i - 1,
                                             "selected": selected_labels,
+                                            "selectedIndices": selected_indices,  # Индексы выбранных опций
                                             "answer": ", ".join(selected_labels)
                                         })
                                         break
@@ -695,17 +725,34 @@ class WorkflowRunner:
                                         if 0 <= idx < len(options):
                                             answers.append({
                                                 "question": i - 1,
+                                                "selectedIndex": idx,  # Индекс выбранной опции
                                                 "answer": options[idx].get("label", options[idx])
                                             })
                                             break
+                                        elif idx == len(options):  # "Other" option
+                                            other_answer = console.input("  [bold]Введите ответ:[/] ").strip()
+                                            if other_answer:
+                                                answers.append({
+                                                    "question": i - 1,
+                                                    "answer": other_answer
+                                                })
+                                                break
+                                    
+                                    # Произвольный текст как ответ
+                                    if choice:
+                                        answers.append({
+                                            "question": i - 1,
+                                            "answer": choice
+                                        })
+                                        break
                                 
-                                console.print("[yellow]Please enter a valid option[/]")
+                                console.print("[yellow]Введите номер варианта или свой текст[/]")
                             except KeyboardInterrupt:
                                 raise RuntimeError("Questions cancelled by user")
                     else:
                         # Свободный ввод
                         try:
-                            answer = console.input("  [bold]>[/] ").strip()
+                            answer = console.input("  [bold]Ответ:[/] ").strip()
                             answers.append({
                                 "question": i - 1,
                                 "answer": answer
@@ -714,8 +761,13 @@ class WorkflowRunner:
                             raise RuntimeError("Questions cancelled by user")
                 
                 # Отправляем ответы
-                await client._protocol.respond_to_user_questions(msg.request_id, answers)
-                console.print("[green]✓ Answers sent[/]")
+                console.print()
+                await client._protocol.respond_to_user_questions(
+                    msg.request_id, 
+                    answers,
+                    msg.questions  # Передаём вопросы для получения header и labels
+                )
+                console.print("[green]✓ Ответы отправлены[/]")
             
             # === Task Finished ===
             elif isinstance(msg, TaskFinishMessage):

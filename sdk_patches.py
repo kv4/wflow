@@ -110,26 +110,68 @@ def _add_respond_method():
         self,
         request_id: int,
         answers: List[Dict[str, Any]],
+        questions: List[Dict[str, Any]] = None,
     ) -> None:
         """Отправляет ответы на вопросы пользователя.
         
         Args:
             request_id: ID запроса вопросов
             answers: Список ответов в формате:
-                [{"question": 0, "answer": "...", "selected": [...]}]
+                [{"question": 0, "selectedIndex": 1, "answer": "..."}]
+            questions: Оригинальные вопросы (нужны для получения header)
         """
         if request_id not in self._pending_permission_requests:
             logger.warning("Unknown request_id %d, sending anyway", request_id)
         
-        # Формат ответа для _iflow/user/questions
-        # Преобразуем answers в формат answers по индексам
-        formatted_answers = []
+        # Формат ответа для _iflow/user/questions:
+        # {
+        #   "answers": {
+        #     "Header1": "selected_label",           // одиночный выбор
+        #     "Header2": ["label1", "label2"]        // множественный выбор
+        #   }
+        # }
+        # Ключи - это header вопроса, значения - label(s) выбранных опций
+        
+        formatted_answers = {}
+        
         for ans in answers:
             q_idx = ans.get("question", 0)
-            if "selected" in ans and ans["selected"]:
-                formatted_answers.append({"index": q_idx, "selected": ans["selected"]})
+            
+            # Получаем header вопроса
+            header = None
+            if questions and q_idx < len(questions):
+                header = questions[q_idx].get("header", f"Question {q_idx}")
             else:
-                formatted_answers.append({"index": q_idx, "answer": ans.get("answer", "")})
+                header = f"Question {q_idx}"
+            
+            # Формируем значение ответа
+            if "selected" in ans and ans["selected"]:
+                # Множественный выбор - массив labels
+                if isinstance(ans["selected"], list):
+                    formatted_answers[header] = ans["selected"]
+                else:
+                    formatted_answers[header] = [ans["selected"]]
+            elif "selectedIndices" in ans and ans["selectedIndices"]:
+                # Конвертируем индексы в labels
+                if questions and q_idx < len(questions):
+                    options = questions[q_idx].get("options", [])
+                    labels = [options[i].get("label", str(i)) 
+                             for i in ans["selectedIndices"] if i < len(options)]
+                    formatted_answers[header] = labels
+            elif "selectedIndex" in ans:
+                # Одиночный выбор по индексу - конвертируем в label
+                if questions and q_idx < len(questions):
+                    options = questions[q_idx].get("options", [])
+                    idx = ans["selectedIndex"]
+                    if idx < len(options):
+                        formatted_answers[header] = options[idx].get("label", str(idx))
+                    else:
+                        formatted_answers[header] = str(idx)
+                else:
+                    formatted_answers[header] = str(ans["selectedIndex"])
+            else:
+                # Текстовый ответ
+                formatted_answers[header] = ans.get("answer", "")
         
         response = {
             "answers": formatted_answers
