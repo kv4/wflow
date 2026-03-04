@@ -24,7 +24,7 @@ inputs:
   topic:
     description: "Тема для изучения"
     required: true
-    example: "Drupal SDC компоненты"
+    example: "Python async programming"
 
 # =============================================================================
 # Шаги workflow

@@ -51,8 +51,8 @@ steps:
 ## Секция `name` и `description`
 
 ```yaml
-name: "Drupal SDC Component Builder"
-description: "Создаёт SDC компоненты Drupal по регламентированному процессу"
+name: "Component Builder"
+description: "Создаёт компоненты по регламентированному процессу"
 ```
 
 - `name` — отображается при запуске и в списке workflow
@@ -66,8 +66,7 @@ description: "Создаёт SDC компоненты Drupal по регламе
 
 ```yaml
 env:
-  PROJECT_ROOT: /var/www/drupal
-  DRUPAL_VERSION: "10"
+  PROJECT_ROOT: /var/www/project
   AUTHOR: Developer
 ```
 
@@ -90,9 +89,9 @@ inputs:
     example: "hero_banner"
   
   module:
-    description: "Машинное имя модуля Drupal"
+    description: "Имя модуля или компонента"
     required: false
-    default: "custom"
+    default: "default"
     example: "my_module"
   
   requirements:

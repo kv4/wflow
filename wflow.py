@@ -14,7 +14,7 @@ wflow - Workflow Runner
 Usage:
     python wflow.py                     # Интерактивный режим
     python wflow.py workflow.yaml -i key=value
-    python wflow.py workflows/drupal-sdc.yaml -i component_name=hero
+    python wflow.py workflows/code-review.yaml -i branch=feature/my-feature
 """
 
 # =============================================================================
@@ -1118,7 +1118,7 @@ Examples:
   python wflow.py demo -i name=test
 
   # Запуск с полным путём
-  python wflow.py workflows/drupal-sdc.yaml -i component_name=hero
+  python wflow.py workflows/code-review.yaml -i branch=feature/my-feature
 
   # Показать конфигурацию
   python wflow.py --info

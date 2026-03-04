@@ -1,59 +1,65 @@
 # wflow
 
-**Гарантированное выполнение AI-задач в заданном порядке.**
+**Guaranteed execution of AI tasks in a specified order.**
 
-wflow — это надстройка над iFlow CLI для автоматизации AI-задач через декларативные workflow файлы в формате YAML. Использует iFlow SDK для взаимодействия с AI-агентом. Обеспечивает последовательное выполнение шагов с передачей контекста между ними.
+[Русский](README.ru.md) | [中文](README.zh.md)
 
-## Особенности
+wflow is a wrapper around iFlow CLI for automating AI tasks through declarative workflow files in YAML format. It uses the iFlow SDK to interact with the AI agent and ensures sequential execution of steps with context passing between them.
 
-- **Гарантированный порядок выполнения** — шаги выполняются строго последовательно
-- **Передача контекста** — результаты предыдущих шагов доступны в следующих
-- **Интерактивный режим** — удобный выбор workflow и ввод параметров
-- **Гибкие настройки** — режимы подтверждения, таймауты, обработка ошибок
-- **Полный доступ к инструментам iFlow CLI** — все инструменты AI-агента доступны в workflow
+> Built on [iFlow CLI](https://cli.iflow.cn/) SDK
 
----
+## Features
 
-## Содержание
-
-- [Установка](#установка)
-- [Быстрый старт](#быстрый-старт)
-- [Интерактивный режим](#интерактивный-режим)
-- [Использование в любом проекте](#использование-в-любом-проекте)
-- [Формат workflow](#формат-workflow)
-- [Команды CLI](#команды-cli)
-- [Переменные окружения](#переменные-окружения)
-- [Примеры workflow](#примеры-workflow)
-- [Инструменты iFlow CLI](#инструменты-iflow-cli)
-- [Отладка](#отладка)
+- **Guaranteed execution order** — steps execute strictly sequentially
+- **Context passing** — results from previous steps are available in subsequent ones
+- **Interactive mode** — convenient workflow selection and parameter input
+- **Flexible settings** — confirmation modes, timeouts, error handling
+- **Full access to iFlow CLI tools** — all AI agent tools are available in workflows
+- **ACP server auto-detection** — automatically finds or starts iFlow server
+- **Pipeline support** — exit codes for CI/CD integration
 
 ---
 
-## Установка
+## Table of Contents
 
-### Требования
+- [Installation](#installation)
+- [Quick Start](#quick-start)
+- [Interactive Mode](#interactive-mode)
+- [Using in Any Project](#using-in-any-project)
+- [Workflow Format](#workflow-format)
+- [CLI Commands](#cli-commands)
+- [Environment Variables](#environment-variables)
+- [Workflow Examples](#workflow-examples)
+- [iFlow CLI Tools](#iflow-cli-tools)
+- [Debugging](#debugging)
+
+---
+
+## Installation
+
+### Requirements
 
 - Python 3.10+
-- iFlow CLI (установлен и настроен)
+- iFlow CLI (installed and configured)
 
-### Шаги установки
+### Installation Steps
 
 ```bash
-# 1. Клонируйте репозиторий
+# 1. Clone the repository
 git clone <repository-url>
 cd workflow-runner
 
-# 2. Создайте виртуальное окружение
+# 2. Create virtual environment
 python3 -m venv .venv
 source .venv/bin/activate  # Linux/macOS
-# или
+# or
 .venv\Scripts\activate     # Windows
 
-# 3. Установите зависимости
+# 3. Install dependencies
 pip install -r requirements.txt
 ```
 
-### Зависимости
+### Dependencies
 
 ```
 iflow-cli-sdk>=0.1.0
@@ -64,35 +70,46 @@ rich
 
 ---
 
-## Быстрый старт
+## Quick Start
 
-### Запуск встроенного demo workflow
+### Run built-in demo workflow
 
 ```bash
-# Интерактивный режим - выберете workflow и введите параметры
+# Interactive mode - select workflow and enter parameters
 python wflow.py
 
-# Или с параметрами через CLI
+# Or with CLI parameters
 python wflow.py demo -i user_name=Test -i topic="My topic"
 ```
 
-### Запуск с полным путём
+### Run with full path
 
 ```bash
 python wflow.py workflows/code-review.yaml -i branch=feature/my-feature -i project_path=/var/www/project
 ```
 
-### Пропуск подтверждения
+### Skip confirmation
 
 ```bash
 python wflow.py demo -i user_name=Test -y
 ```
 
+### Pipeline mode (CI/CD)
+
+```bash
+# Check if ACP server is running
+python wflow.py --check-acp
+
+# Run with exit codes for CI/CD
+python wflow.py demo -i user_name=Test --exit-code
+# Exit codes: 0=success, 1=error, 2=ACP not running
+```
+
 ---
 
-## Интерактивный режим
+## Interactive Mode
 
-Запустите runner без аргументов для интерактивного выбора:
+Run the runner without arguments for interactive selection:
 
 ```
 $ python wflow.py
@@ -112,172 +129,163 @@ Available Workflows
 ============================================================
 
   [1] code-review — Code Review
-      Анализирует изменения в коде и создаёт рекомендации...
+      Analyzes code changes and creates recommendations...
 
   [2] demo
       Demo Workflow
-      Демонстрация работы workflow с передачей контекста...
+      Demonstrates workflow with context passing...
 
-  [3] drupal-sdc — Drupal SDC Component Builder
-      Создаёт SDC компоненты Drupal...
-
-Select workflow (number or name): 3
+Select workflow (number or name): 2
 
 ============================================================
 Workflow Inputs
 ============================================================
 
-  component_name: Имя компонента в snake_case
-      Example: hero_banner
-    > component_name: hero_banner
+  user_name: Your name
+      Example: Konstantin
+    > user_name: Konstantin
 
-  requirements: Описание требований к компоненту
-      Example: Баннер с заголовком, CTA кнопкой...
-    > requirements: Баннер с заголовком и кнопкой
-
-  module: Машинное имя модуля Drupal
-      Default: custom
-      (optional)
-    > module: my_module
+  topic: Topic to explore
+      Example: Python async programming
+    > topic: Python async programming
 
 ============================================================
 Ready to Execute
 ============================================================
 
-  Workflow: Drupal SDC Component Builder
-  Steps: 7
+  Workflow: Demo Workflow
+  Steps: 4
 
   Inputs:
-    component_name: hero_banner
-    requirements: Баннер с заголовком и кнопкой
-    module: my_module
+    user_name: Konstantin
+    topic: Python async programming
 
 Proceed? [Y/n]: y
 ```
 
 ---
 
-## Использование в любом проекте
+## Using in Any Project
 
-### Структура проекта
+### Project Structure
 
 ```
 my-project/
 ├── .wflow/
-│   ├── .env                    # Конфигурация (опционально)
-│   ├── workflows/              # Ваши workflow
+│   ├── .env                    # Configuration (optional)
+│   ├── workflows/              # Your workflows
 │   │   ├── my-task.yaml
 │   │   └── code-review.yaml
-│   └── prompts/                # Ваши промпты
+│   └── prompts/                # Your prompts
 │       └── conventions.md
 └── src/
 ```
 
-### Запуск из проекта
+### Running from Project
 
 ```bash
-# Из корня проекта
-python /path/to/runner.py
+# From project root
+python /path/to/wflow.py
 
-# Или с указанием директории проекта
-python /path/to/runner.py -C /var/www/my-project
+# Or specify project directory
+python /path/to/wflow.py -C /var/www/my-project
 ```
 
-### Alias для удобства
+### Alias for Convenience
 
 ```bash
-# ~/.bashrc или ~/.zshrc
+# ~/.bashrc or ~/.zshrc
 alias wflow='/path/to/workflow-runner/.venv/bin/python /path/to/workflow-runner/wflow.py'
 
-# Использование
-cd /var/www/drupal
+# Usage
+cd /var/www/project
 wflow
 wflow demo -i user_name=Konstantin
 ```
 
 ---
 
-## Формат workflow
+## Workflow Format
 
-### Базовая структура
+### Basic Structure
 
 ```yaml
-# Метаданные
+# Metadata
 name: "Workflow Name"
-description: "Краткое описание"
+description: "Brief description"
 
-# Глобальные настройки
-timeout: 600                    # Таймаут в секундах
-approval_mode: DEFAULT          # Режим подтверждения
+# Global settings
+timeout: 600                    # Timeout in seconds
+approval_mode: DEFAULT          # Confirmation mode
 
-# Переменные окружения
+# Environment variables
 env:
   PROJECT_ROOT: /var/www/project
 
-# Входные параметры
+# Input parameters
 inputs:
   param_name:
-    description: "Описание параметра"
+    description: "Parameter description"
     required: true
     default: "value"
-    example: "пример"
+    example: "example"
 
-# Шаги
+# Steps
 steps:
   - name: step_name
-    prompt: "Промпт с ${{ inputs.param_name }}"
+    prompt: "Prompt with ${{ inputs.param_name }}"
     depends_on: [ previous_step ]
 ```
 
-### Поля workflow
+### Workflow Fields
 
-| Поле            | Тип    | Обязательное | Описание                               |
-|-----------------|--------|--------------|----------------------------------------|
-| `name`          | string | нет          | Название workflow                      |
-| `description`   | string | нет          | Описание для списка workflow           |
-| `timeout`       | number | нет          | Таймаут в секундах (default: 600)      |
-| `approval_mode` | string | нет          | Режим подтверждения (default: DEFAULT) |
-| `env`           | object | нет          | Глобальные переменные                  |
-| `inputs`        | object | нет          | Входные параметры                      |
-| `steps`         | array  | **да**       | Массив шагов                           |
+| Field            | Type   | Required | Description                               |
+|------------------|--------|----------|-------------------------------------------|
+| `name`           | string | no       | Workflow name                             |
+| `description`    | string | no       | Description for workflow list             |
+| `timeout`        | number | no       | Timeout in seconds (default: 600)         |
+| `approval_mode`  | string | no       | Confirmation mode (default: DEFAULT)      |
+| `env`            | object | no       | Global variables                          |
+| `inputs`         | object | no       | Input parameters                          |
+| `steps`          | array  | **yes**  | Array of steps                            |
 
-### Входные параметры (inputs)
+### Input Parameters (inputs)
 
 ```yaml
 inputs:
   component_name:
-    description: "Имя компонента в snake_case"
+    description: "Component name in snake_case"
     required: true
     example: "hero_banner"
 
   module:
-    description: "Машинное имя модуля"
+    description: "Module machine name"
     required: false
     default: "custom"
     example: "my_module"
 ```
 
-| Поле          | Тип     | Описание                     |
-|---------------|---------|------------------------------|
-| `description` | string  | Описание параметра           |
-| `required`    | boolean | Обязательный (default: true) |
-| `default`     | string  | Значение по умолчанию        |
-| `example`     | string  | Пример для подсказки         |
+| Field          | Type     | Description                     |
+|----------------|----------|---------------------------------|
+| `description`  | string   | Parameter description           |
+| `required`     | boolean  | Required (default: true)        |
+| `default`      | string   | Default value                   |
+| `example`      | string   | Example for hint                |
 
-### Шаги (steps)
+### Steps (steps)
 
 ```yaml
 steps:
   - name: analyze
-    description: "Анализирует задачу"
+    description: "Analyzes the task"
     prompt: |
-      Проанализируй: ${{ inputs.task }}
+      Analyze: ${{ inputs.task }}
     output_format: json
 
   - name: implement
-    description: "Реализует код"
+    description: "Implements code"
     prompt: |
-      Реализуй на основе анализа:
+      Implement based on analysis:
       ${{ steps.analyze }}
     depends_on:
       - analyze
@@ -288,172 +296,194 @@ steps:
       notify: true
 ```
 
-| Поле            | Тип     | Описание                                        |
-|-----------------|---------|-------------------------------------------------|
-| `name`          | string  | **Обязательно**. Идентификатор шага             |
-| `description`   | string  | Описание шага                                   |
-| `prompt`        | string  | Текст промпта (одно из: prompt или prompt_file) |
-| `prompt_file`   | string  | Путь к файлу с промптом                         |
-| `depends_on`    | array   | Список зависимостей                             |
-| `context`       | array   | Переменные для контекста                        |
-| `output_format` | string  | `text` или `json`                               |
-| `interactive`   | boolean | Запросить подтверждение перед шагом             |
-| `approval`      | string  | Режим подтверждения для шага                    |
-| `on_failure`    | object  | Обработка ошибок                                |
+| Field            | Type     | Description                                        |
+|------------------|----------|---------------------------------------------------|
+| `name`           | string   | **Required**. Step identifier                      |
+| `description`    | string   | Step description                                   |
+| `prompt`         | string   | Prompt text (one of: prompt or prompt_file)       |
+| `prompt_file`    | string   | Path to prompt file                                |
+| `depends_on`     | array    | List of dependencies                               |
+| `context`        | array    | Variables for context                              |
+| `output_format`  | string   | `text` or `json`                                   |
+| `interactive`    | boolean  | Request confirmation before step                   |
+| `approval`       | string   | Confirmation mode for step                         |
+| `on_failure`     | object   | Error handling                                     |
 
-### Переменные в промптах
+### Variables in Prompts
 
 ```yaml
-# Полный формат (рекомендуется)
-${{ inputs.param_name }}      # Входной параметр
-${{ env.VAR_NAME }}           # Переменная окружения
-${{ steps.step_name }}        # Результат выполнения шага
-${{ steps.step_name.outputs.field }}  # Поле из JSON-результата
+# Full format (recommended)
+${{ inputs.param_name }}      # Input parameter
+${{ env.VAR_NAME }}           # Environment variable
+${{ steps.step_name }}        # Step execution result
+${{ steps.step_name.outputs.field }}  # Field from JSON result
 
-  # Короткий формат
+# Short format
 ${param_name}
 ${PROJECT_ROOT}
 ```
 
-### Режимы подтверждения (approval_mode)
+### Approval Modes (approval_mode)
 
-| Режим       | Описание                                     |
-|-------------|----------------------------------------------|
-| `DEFAULT`   | Запрос на каждое действие (безопасный режим) |
-| `AUTO_EDIT` | Автоматическое редактирование файлов         |
-| `YOLO`      | Полный авто-режим (для доверенных workflow)  |
-| `PLAN`      | Только чтение, без изменений                 |
+| Mode        | Description                                     |
+|-------------|-------------------------------------------------|
+| `DEFAULT`   | Request for every action (safe mode)            |
+| `AUTO_EDIT` | Automatic file editing                          |
+| `YOLO`      | Full auto mode (for trusted workflows)          |
+| `PLAN`      | Read-only, no changes                           |
 
 ```yaml
-# Глобальный режим
+# Global mode
 approval_mode: YOLO
 
 steps:
   - name: safe_step
-    # Наследует глобальный режим
+    # Inherits global mode
 
   - name: dangerous_step
-    approval: ask      # Запрашивать подтверждение
+    approval: ask      # Request confirmation
 
   - name: code_gen
-    approval: auto     # Авто-редактирование
+    approval: auto     # Auto-editing
 ```
 
-### Обработка ошибок
+### Error Handling
 
 ```yaml
 steps:
   - name: validate
-    prompt: "Проверь код"
+    prompt: "Check the code"
     on_failure:
-      retry: 2       # Количество повторных попыток
-      notify: true   # Вывести уведомление при ошибке
+      retry: 2       # Number of retry attempts
+      notify: true   # Show notification on error
 ```
 
 ---
 
-## Команды CLI
+## CLI Commands
 
 ```bash
-# Интерактивный режим (выбор workflow и ввод параметров)
+# Interactive mode (select workflow and enter parameters)
 python wflow.py
 
-# Запуск workflow по имени
+# Run workflow by name
 python wflow.py demo -i user_name=Test
 
-# Запуск с полным путём
-python wflow.py workflows/drupal-sdc.yaml -i component_name=hero
+# Run with full path
+python wflow.py workflows/code-review.yaml -i branch=feature/my-feature
 
-# Показать конфигурацию
+# Show configuration
 python wflow.py --info
 
-# Валидация без запуска
+# Validation without running
 python wflow.py demo --dry-run
 
-# Подробный вывод (показывает промпты)
+# Verbose output (shows prompts)
 python wflow.py demo --verbose
 
-# Debug режим (thinking, tools, subagents, planning)
+# Debug mode (thinking, tools, subagents, planning)
 python wflow.py demo --debug
 
-# Пропуск подтверждения
+# Skip confirmation
 python wflow.py demo -i user_name=Test -y
 
-# Запуск из другой директории
+# Run from different directory
 python wflow.py -C /path/to/project
+
+# Check ACP server status
+python wflow.py --check-acp
+
+# Pipeline mode (exit codes for CI/CD)
+python wflow.py demo -i user_name=Test --exit-code
 ```
 
-### Аргументы CLI
+### CLI Arguments
 
-| Аргумент                | Описание                                   |
-|-------------------------|--------------------------------------------|
-| `workflow`              | Путь или имя workflow файла                |
-| `-i, --input KEY=VALUE` | Входной параметр (можно указать несколько) |
-| `-v, --verbose`         | Подробный вывод (показывает промпты)       |
-| `-d, --debug`           | Debug режим (thinking, tools, subagents)   |
-| `--dry-run`             | Валидация без выполнения                   |
-| `--info`                | Показать конфигурацию                      |
-| `-C, --directory`       | Рабочая директория проекта                 |
-| `-y, --yes`             | Пропустить подтверждение                   |
+| Argument                | Description                                   |
+|-------------------------|-----------------------------------------------|
+| `workflow`              | Path or name of workflow YAML file            |
+| `-i, --input KEY=VALUE` | Input parameter (can use multiple)            |
+| `-v, --verbose`         | Verbose output (shows prompts)                |
+| `-d, --debug`           | Debug mode (thinking, tools, subagents)       |
+| `--dry-run`             | Validate without execution                    |
+| `--info`                | Show configuration                            |
+| `-C, --directory`       | Project working directory                     |
+| `-y, --yes`             | Skip confirmation                             |
+| `--check-acp`           | Check if ACP server is running                |
+| `--exit-code`           | Output only exit code (for CI/CD pipelines)   |
+
+### Exit Codes (for CI/CD)
+
+| Code | Description              |
+|------|--------------------------|
+| 0    | Success                  |
+| 1    | Workflow error           |
+| 2    | ACP server not running   |
 
 ---
 
-## Переменные окружения
+## Environment Variables
 
-| Переменная           | Описание                    | По умолчанию      |
-|----------------------|-----------------------------|-------------------|
-| `WFLOW_PROJECT_ROOT` | Корневая директория проекта | `cwd`             |
-| `WFLOW_WORKFLOWS_DIR`| Директория с workflow       | `.wflow/workflows`|
-| `WFLOW_PROMPTS_DIR`  | Директория с промптами      | `.wflow/prompts`  |
+| Variable              | Description                    | Default           |
+|-----------------------|--------------------------------|-------------------|
+| `WFLOW_PROJECT_ROOT`  | Project root directory         | `cwd`             |
+| `WFLOW_WORKFLOWS_DIR` | Directory with workflows       | `.wflow/workflows`|
+| `WFLOW_PROMPTS_DIR`   | Directory with prompts         | `.wflow/prompts`  |
+| `WFLOW_ACP_HOST`      | ACP server host                | `localhost`       |
+| `WFLOW_ACP_PORT`      | ACP server port                | `8090`            |
+| `WFLOW_ACP_AUTO_START`| Auto-start iFlow if not running| `true`            |
 
-### Файл .env
+### .env File
 
-Создайте `.env` файл в проекте для конфигурации:
+Create a `.env` file in the project for configuration:
 
 ```bash
 # .wflow/.env
 WFLOW_PROJECT_ROOT=/var/www/my-project
 WFLOW_WORKFLOWS_DIR=.wflow/workflows
 WFLOW_PROMPTS_DIR=.wflow/prompts
+WFLOW_ACP_HOST=localhost
+WFLOW_ACP_PORT=8090
+WFLOW_ACP_AUTO_START=true
 ```
 
-Файл `.env` в проекте имеет приоритет над файлом в директории runner.
+The project's `.env` file takes priority over the runner directory's `.env` file.
 
 ---
 
-## Примеры workflow
+## Workflow Examples
 
-### Минимальный workflow
+### Minimal Workflow
 
 ```yaml
 name: "Simple Task"
-description: "Простой одношаговый workflow"
+description: "Simple single-step workflow"
 
 inputs:
   task:
-    description: "Что сделать"
+    description: "What to do"
 
 steps:
   - name: execute
-    prompt: "Выполни: ${{ inputs.task }}"
+    prompt: "Execute: ${{ inputs.task }}"
 ```
 
-### Demo workflow (цепочка шагов)
+### Demo Workflow (step chain)
 
 ```yaml
 name: "Demo Workflow"
-description: "Демонстрация передачи контекста между шагами"
+description: "Demonstrates context passing between steps"
 
 inputs:
   user_name:
-    description: "Ваше имя"
+    description: "Your name"
     required: true
     example: "Konstantin"
 
   topic:
-    description: "Тема для изучения"
+    description: "Topic to explore"
     required: true
-    example: "Drupal SDC компоненты"
+    example: "Python async programming"
 
 timeout: 120
 approval_mode: YOLO
@@ -461,65 +491,65 @@ approval_mode: YOLO
 steps:
   - name: greeting
     prompt: |
-      Привет! Тебя зовут ${{ inputs.user_name }}.
-      Сегодня мы изучаем: ${{ inputs.topic }}
-      Ответь одной фразой.
+      Hello! Your name is ${{ inputs.user_name }}.
+      Today we're exploring: ${{ inputs.topic }}
+      Reply in one sentence.
 
   - name: analyze
     prompt: |
-      Тема: ${{ inputs.topic }}
-      Предыдущий ответ: ${{ steps.greeting }}
-      Напиши 3 ключевых аспекта этой темы.
+      Topic: ${{ inputs.topic }}
+      Previous response: ${{ steps.greeting }}
+      Write 3 key aspects of this topic.
     depends_on: [ greeting ]
 
   - name: summary
     prompt: |
-      Собери итог:
-      Тема: ${{ inputs.topic }}
-      Аспекты: ${{ steps.analyze }}
+      Summarize:
+      Topic: ${{ inputs.topic }}
+      Aspects: ${{ steps.analyze }}
     depends_on: [ analyze ]
 ```
 
-### Code Review workflow
+### Code Review Workflow
 
 ```yaml
 name: "Code Review"
-description: "Анализирует изменения в коде"
+description: "Analyzes code changes"
 
 inputs:
   project_path:
-    description: "Путь к проекту"
+    description: "Path to project"
     required: true
 
   branch:
-    description: "Ветка для анализа"
+    description: "Branch to analyze"
     required: true
 
 timeout: 300
-approval_mode: PLAN  # Только чтение
+approval_mode: PLAN  # Read-only
 
 steps:
   - name: analyze_changes
     prompt: |
-      Проанализируй изменения в проекте ${{ inputs.project_path }}.
-      Ветка: ${{ inputs.branch }}
-      Получи git diff и определи тип изменений.
+      Analyze changes in project ${{ inputs.project_path }}.
+      Branch: ${{ inputs.branch }}
+      Get git diff and determine the type of changes.
 
   - name: security_check
     prompt: |
-      Проверь на security issues:
+      Check for security issues:
       ${{ steps.analyze_changes }}
     depends_on: [ analyze_changes ]
 
   - name: quality_check
     prompt: |
-      Проверь качество кода:
+      Check code quality:
       ${{ steps.analyze_changes }}
     depends_on: [ analyze_changes ]
 
   - name: report
     prompt: |
-      Сформируй итоговый отчёт:
+      Generate final report:
       Security: ${{ steps.security_check }}
       Quality: ${{ steps.quality_check }}
     depends_on: [ security_check, quality_check ]
@@ -527,116 +557,126 @@ steps:
 
 ---
 
-## Инструменты iFlow CLI
+## iFlow CLI Tools
 
-AI-агент iFlow CLI имеет доступ к следующим инструментам:
+The iFlow CLI AI agent has access to the following tools:
 
-### Файловые операции
+### File Operations
 
-| Инструмент            | Описание                                            |
-|-----------------------|-----------------------------------------------------|
-| `read_file`           | Чтение файла (текст, PDF, DOCX, Excel, изображения) |
-| `write_file`          | Создание/перезапись файла                           |
-| `replace`             | Точная замена текста в файле                        |
-| `glob`                | Поиск файлов по паттерну (`**/*.ts`)                |
-| `search_file_content` | Поиск по содержимому (regex)                        |
-| `list_directory`      | Листинг директории                                  |
-| `xml_escape`          | Экранирование XML/HTML                              |
+| Tool                  | Description                                        |
+|-----------------------|---------------------------------------------------|
+| `read_file`           | Read file (text, PDF, DOCX, Excel, images)        |
+| `write_file`          | Create/overwrite file                             |
+| `replace`             | Exact text replacement in file                    |
+| `glob`                | Find files by pattern (`**/*.ts`)                 |
+| `search_file_content` | Search content (regex)                            |
+| `list_directory`      | List directory                                    |
+| `xml_escape`          | Escape XML/HTML                                   |
 
-### Выполнение команд
+### Command Execution
 
-| Инструмент          | Описание                      |
-|---------------------|-------------------------------|
-| `run_shell_command` | Выполнение shell команды      |
-| `ReadCommandOutput` | Чтение вывода фоновой команды |
+| Tool                | Description                        |
+|---------------------|------------------------------------|
+| `run_shell_command` | Execute shell command              |
+| `ReadCommandOutput` | Read background command output     |
 
 ### Web
 
-| Инструмент   | Описание                 |
-|--------------|--------------------------|
-| `web_search` | Веб-поиск                |
-| `web_fetch`  | Загрузка и обработка URL |
+| Tool       | Description                 |
+|------------|-----------------------------|
+| `web_search` | Web search                |
+| `web_fetch`  | Fetch and process URL     |
 
-### AI и агенты
+### AI and Agents
 
-| Инструмент   | Описание                        |
-|--------------|---------------------------------|
-| `task`       | Запуск субагента                |
-| `image_read` | Анализ изображений (VL model)   |
-| `Skill`      | Вызов специализированного skill |
+| Tool       | Description                      |
+|------------|----------------------------------|
+| `task`     | Launch subagent                  |
+| `image_read` | Analyze images (VL model)      |
+| `Skill`    | Call specialized skill           |
 
-### Управление
+### Management
 
-| Инструмент          | Описание                         |
-|---------------------|----------------------------------|
-| `todo_write`        | Создание списка задач            |
-| `todo_read`         | Чтение списка задач              |
-| `ask_user_question` | Вопрос пользователю              |
-| `save_memory`       | Сохранение в долгосрочную память |
+| Tool                | Description                         |
+|---------------------|-------------------------------------|
+| `todo_write`        | Create task list                    |
+| `todo_read`         | Read task list                      |
+| `ask_user_question` | Ask user question                   |
+| `save_memory`       | Save to long-term memory            |
 
-### Специализированные агенты
+### Specialized Agents
 
 ```yaml
 task:
-  subagent_type: "general-purpose"   # Общие задачи
-  subagent_type: "plan-agent"        # Планирование
-  subagent_type: "explore-agent"     # Исследование кодовой базы
-  subagent_type: "frontend-tester"   # Тестирование UI
-  subagent_type: "ai-engineer"       # LLM-приложения
+  subagent_type: "general-purpose"   # General tasks
+  subagent_type: "plan-agent"        # Planning
+  subagent_type: "explore-agent"     # Codebase exploration
+  subagent_type: "frontend-tester"   # UI testing
+  subagent_type: "ai-engineer"       # LLM applications
 ```
 
 ---
 
-## Отладка
+## Debugging
 
-### Показать конфигурацию
+### Show Configuration
 
 ```bash
 python wflow.py --info
 ```
 
-### Валидация workflow
+### Workflow Validation
 
 ```bash
 python wflow.py workflow.yaml --dry-run
 ```
 
-### Подробный вывод
+### Verbose Output
 
 ```bash
-# Показывает промпты
+# Shows prompts
 python wflow.py workflow.yaml --verbose
 ```
 
-### Debug режим
+### Debug Mode
 
 ```bash
-# Показывает thinking, tool calls, subagents, planning
+# Shows thinking, tool calls, subagents, planning
 python wflow.py workflow.yaml --debug
 ```
 
+### ACP Server Check
+
+```bash
+# Check if server is running
+python wflow.py --check-acp
+
+# Check and get port for scripts
+PORT=$(python wflow.py --check-acp --exit-code)
+```
+
 ---
 
-## Структура проекта
+## Project Structure
 
 ```
 workflow-runner/
-├── wflow.py               # Основной скрипт
-├── sdk_patches.py         # Патчи для SDK
-├── .env.example           # Пример конфигурации
-├── requirements.txt       # Зависимости
-├── README.md              # Документация
-├── workflows/             # Встроенные workflow
-│   ├── demo.yaml          # Демонстрация
+├── wflow.py               # Main script
+├── sdk_patches.py         # SDK patches
+├── .env.example           # Example configuration
+├── requirements.txt       # Dependencies
+├── README.md              # Documentation (English)
+├── README.ru.md           # Documentation (Russian)
+├── workflows/             # Built-in workflows
+│   ├── demo.yaml          # Demo
 │   ├── code-review.yaml   # Code review
-│   ├── drupal-sdc.yaml    # Drupal SDC компоненты
 │   └── workflow-generator.yaml
-└── prompts/               # Промпты
-    └── workflow-spec.md   # Спецификация workflow
+└── prompts/               # Prompts
+    └── workflow-spec.md   # Workflow specification
 ```
 
 ---
 
-## Лицензия
+## License
 
 MIT

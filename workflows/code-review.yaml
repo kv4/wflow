@@ -19,7 +19,7 @@ inputs:
   project_path:
     description: "Путь к корневой директории проекта"
     required: true
-    example: "/var/www/drupal"
+    example: "/var/www/project"
   
   branch:
     description: "Имя ветки для анализа (сравнение с main)"
